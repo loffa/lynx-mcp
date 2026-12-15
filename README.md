@@ -48,6 +48,35 @@ The MCP endpoint is now available at `http://127.0.0.1:8080/mcp`. Control is dis
 in the example configuration. Stop the server with Ctrl+C; SIGTERM also triggers
 graceful shutdown.
 
+### Running with Docker
+
+The [Dockerfile](Dockerfile) builds a static binary into a distroless image that runs
+as a non-root user (UID 65532). [compose.yaml](compose.yaml) runs it with
+`./lynx-mcp.yaml` mounted read-only at `/etc/iot-open/lynx-mcp.yaml`.
+
+In `lynx-mcp.yaml`, set `http.listen` to `":8080"`. An address such as
+`127.0.0.1:8080` would only be reachable from inside the container. The container
+user must be able to read the file, so do not restrict it to your own user with
+`chmod 600`.
+
+```sh
+docker compose up -d --build
+docker compose logs -f
+```
+
+Compose publishes the port on `127.0.0.1:8080` only. Set `LYNX_MCP_PORT` to use
+another host port. For access from other machines, put a reverse proxy with TLS in
+front of it, and with OAuth 2.0 set `oauth2.resource` to the public URL.
+Restart the container after changing the config: `docker compose restart`.
+
+Without Compose:
+
+```sh
+docker build -t lynx-mcp .
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v "$PWD/lynx-mcp.yaml:/etc/iot-open/lynx-mcp.yaml:ro" lynx-mcp
+```
+
 ## Configuration
 
 [config.example.yaml](config.example.yaml) contains a complete starting configuration:
