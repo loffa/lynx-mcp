@@ -132,6 +132,75 @@ func TestServer_OAuth2ToolsUseCallerToken(t *testing.T) {
 	assert.Equal(t, "token-b", <-tokens)
 }
 
+// TestServer_OAuth2Stateless sends requests the way a client without sessions does:
+// each POST on its own, with no initialize first and no Mcp-Session-Id.
+func TestServer_OAuth2Stateless(t *testing.T) {
+	t.Parallel()
+
+	listTools := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	callTool := `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"iot_list_installations","arguments":{}}}`
+	tests := map[string]struct {
+		givenStateless bool
+		givenMethod    string
+		givenBody      string
+		givenToken     string
+		wantStatus     int
+		wantRPCError   bool
+		wantToken      string
+	}{
+		"stateless lists tools without a session":        {givenStateless: true, givenMethod: http.MethodPost, givenBody: listTools, givenToken: "token-a", wantStatus: http.StatusOK},
+		"stateless calls a tool with the caller's token": {givenStateless: true, givenMethod: http.MethodPost, givenBody: callTool, givenToken: "token-b", wantStatus: http.StatusOK, wantToken: "token-b"},
+		"stateless still requires a token":               {givenStateless: true, givenMethod: http.MethodPost, givenBody: listTools, wantStatus: http.StatusUnauthorized},
+		"stateless has no stream to GET":                 {givenStateless: true, givenMethod: http.MethodGet, givenToken: "token-a", wantStatus: http.StatusMethodNotAllowed},
+		"sessions require initialize first": {
+			givenMethod: http.MethodPost, givenBody: listTools, givenToken: "token-a", wantStatus: http.StatusOK, wantRPCError: true,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			tokens := make(chan string, 1)
+			s := newOAuth2Server(func(token string) mcpService {
+				tokens <- token
+
+				return &mcpServiceMock{ListInstallationsFunc: func() (*domain.ListInstallationsResult, error) {
+					return &domain.ListInstallationsResult{}, nil
+				}}
+			})
+			s.Stateless = tt.givenStateless
+			request := httptest.NewRequestWithContext(t.Context(), tt.givenMethod, "/mcp", strings.NewReader(tt.givenBody))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Accept", "application/json, text/event-stream")
+			if tt.givenToken != "" {
+				request.Header.Set("Authorization", "Bearer "+tt.givenToken)
+			}
+			recorder := httptest.NewRecorder()
+			s.routes().ServeHTTP(recorder, request)
+
+			assert.Equal(t, tt.wantStatus, recorder.Code, recorder.Body.String())
+			assert.Empty(t, recorder.Header().Get("Mcp-Session-Id"))
+			if tt.wantStatus == http.StatusOK {
+				var response struct {
+					Result json.RawMessage `json:"result"`
+					Error  json.RawMessage `json:"error"`
+				}
+				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &response))
+				assert.Equal(t, tt.wantRPCError, len(response.Error) > 0, recorder.Body.String())
+				assert.Equal(t, !tt.wantRPCError, len(response.Result) > 0, recorder.Body.String())
+			}
+			if tt.wantToken != "" {
+				select {
+				case got := <-tokens:
+					assert.Equal(t, tt.wantToken, got)
+				default:
+					t.Error("the tool did not call Lynx")
+				}
+			}
+		})
+	}
+}
+
 func TestServer_ServiceRequiresVerifiedToken(t *testing.T) {
 	t.Parallel()
 

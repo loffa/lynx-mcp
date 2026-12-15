@@ -11,6 +11,8 @@ http:
   write_timeout: 35s
   idle_timeout: 60s
   shutdown_timeout: 15s
+  # Optional: serve MCP without sessions, which ChatGPT may need. Default false.
+  # stateless: true
 
 lynx:
   api_base: "https://lynx.iotopen.se"

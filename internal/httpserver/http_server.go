@@ -30,6 +30,9 @@ type Server struct {
 	ServiceForToken func(token string) mcpService
 	// OAuth2 requires a Lynx access token on every MCP request when set.
 	OAuth2 *OAuth2
+	// Stateless serves MCP without sessions. Each POST is handled on its own, with no
+	// Mcp-Session-Id, and GET and DELETE return 405 Method Not Allowed.
+	Stateless bool
 }
 
 // OAuth2 configures the server as an OAuth 2.0 protected resource.

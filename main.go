@@ -73,6 +73,11 @@ func run(configPath string) error {
 		}
 	}
 
+	server.Stateless = cfg.HTTP.Stateless
+	if server.Stateless {
+		slog.Info("MCP sessions disabled; every request stands alone")
+	}
+
 	serverErr := make(chan error, 1)
 	go func() {
 		serverErr <- server.Open(ctx, cfg.HTTP)

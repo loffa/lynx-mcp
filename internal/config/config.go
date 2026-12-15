@@ -60,6 +60,9 @@ type HTTPConfig struct {
 	WriteTimeout      time.Duration `mapstructure:"write_timeout"`
 	IdleTimeout       time.Duration `mapstructure:"idle_timeout"`
 	ShutdownTimeout   time.Duration `mapstructure:"shutdown_timeout"`
+	// Stateless serves MCP without sessions: every POST stands alone, and GET and DELETE
+	// return 405. Some hosted clients, such as ChatGPT, work only in this mode.
+	Stateless bool `mapstructure:"stateless"`
 }
 
 // LynxConfig configures authentication and connections to Lynx.

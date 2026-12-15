@@ -93,6 +93,7 @@ the configuration before connecting to Lynx.
 | `http.write_timeout` | Maximum time to write a response. Must be at least `30s`, the Lynx HTTP request timeout. |
 | `http.idle_timeout` | Maximum time an idle HTTP connection stays open. |
 | `http.shutdown_timeout` | Time allowed for graceful HTTP shutdown. |
+| `http.stateless` | Serves MCP without sessions: each POST is handled on its own, with no `Mcp-Session-Id`, and `GET` and `DELETE` return `405`. Hosted clients such as ChatGPT may need it. Defaults to `false`. |
 | `lynx.api_base` | Absolute HTTP or HTTPS base URL for the Lynx API. |
 | `lynx.api_key` | API key used by the server to authenticate with Lynx. Must be empty when `oauth2.enabled` is `true`. |
 | `lynx.mqtt.broker` | MQTT broker URL, including scheme and port. |

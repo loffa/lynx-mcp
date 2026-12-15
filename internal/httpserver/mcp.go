@@ -84,5 +84,6 @@ func (s *Server) mcpHandler() http.Handler {
 		return server
 	}, &mcp.StreamableHTTPOptions{
 		JSONResponse: true,
+		Stateless:    s.Stateless,
 	})
 }
