@@ -40,6 +40,7 @@ func newOAuth2Server(serviceForToken func(string) mcpService) *Server {
 			Metadata: &oauthex.ProtectedResourceMetadata{
 				Resource:             "https://mcp.example.com/mcp",
 				AuthorizationServers: []string{"https://lynx.example.com"},
+				ScopesSupported:      []string{"openid", "device:read"},
 			},
 		},
 	}
@@ -85,7 +86,7 @@ func TestServer_OAuth2Routes(t *testing.T) {
 			assert.Equal(t, tt.wantStatus, recorder.Code)
 			if tt.wantChallenge {
 				assert.Equal(t,
-					`Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp"`,
+					`Bearer resource_metadata="https://mcp.example.com/.well-known/oauth-protected-resource/mcp", scope="openid device:read"`,
 					recorder.Header().Get("WWW-Authenticate"))
 			}
 			if tt.wantMetadata {
@@ -93,6 +94,7 @@ func TestServer_OAuth2Routes(t *testing.T) {
 				require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &metadata))
 				assert.Equal(t, "https://mcp.example.com/mcp", metadata.Resource)
 				assert.Equal(t, []string{"https://lynx.example.com"}, metadata.AuthorizationServers)
+				assert.Equal(t, []string{"openid", "device:read"}, metadata.ScopesSupported)
 			}
 		})
 	}

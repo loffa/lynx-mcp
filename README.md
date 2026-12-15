@@ -71,7 +71,7 @@ the configuration before connecting to Lynx.
 | `oauth2.enabled` | Requires each MCP client to sign in with Lynx using OAuth 2.0 instead of using `lynx.api_key`. MQTT settings are then not used. |
 | `oauth2.resource` | Public URL of the MCP endpoint, as clients connect to it. |
 | `oauth2.authorization_server` | Issuer URL of the Lynx OAuth 2.0 authorization server. |
-| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata. |
+| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need; `mqtt:*` is not allowed. |
 
 All HTTP timeout values must be positive durations, such as `5s` or `1m`.
 
@@ -237,12 +237,13 @@ described in [Signing in with OAuth 2.0](#signing-in-with-oauth-20).
 ### Signing in with OAuth 2.0
 
 In OAuth 2.0 mode, the server is a protected resource (RFC 9728) and Lynx is the
-authorization server. An MCP client that calls `/mcp` without a token gets `401` with a
-`WWW-Authenticate` header pointing to `/.well-known/oauth-protected-resource/mcp`. The
-client then signs the user in with Lynx (authorization code with PKCE) and sends the
-Lynx access token as `Authorization: Bearer`. The server checks each token against the
-Lynx userinfo endpoint, caches the result for one minute, and calls Lynx with the
-user's own token, so Lynx decides what each user can see.
+authorization server. An MCP client that calls `/mcp` without a valid token gets `401`
+with a `WWW-Authenticate` header that points to `/.well-known/oauth-protected-resource/mcp`
+and lists the scopes to request. The client then signs the user in with Lynx
+(authorization code with PKCE) and sends the Lynx access token as
+`Authorization: Bearer`. The server checks each token against the Lynx userinfo
+endpoint, caches the result for one minute, and calls Lynx with the user's own token.
+Lynx then decides what each user can see, limited to the scopes the user approved.
 
 ```yaml
 lynx:
@@ -254,30 +255,55 @@ oauth2:
   resource: "https://mcp.example.com/mcp"
   # Issuer of the Lynx authorization server, usually the same as api_base.
   authorization_server: "https://lynx.example.com"
-  scopes: ["openid", "offline_access"]
+  # Optional. Without this setting, the server asks for the scopes below.
+  scopes:
+    - openid
+    - offline_access
+    - installation:read
+    - device:read
+    - log:read
+    - schedule:read
+    - edge:read
 ```
 
-In this mode MQTT is not used, and `permissions.allow_control` must be `false`; per-user
-control is not implemented yet.
+The default scopes cover every tool. To look up users other than the signed-in user,
+add `user:read`. Leave out a scope to keep its tools from reading that data; they then
+return an error from Lynx. `offline_access` lets the client refresh its access token
+without signing in again.
 
-Lynx has no dynamic client registration, so register an OAuth 2.0 client in Lynx
-(Admin → OAuth2 clients) with the exact redirect URI the MCP client uses, and give the
-client its ID. For Claude Code with a fixed callback port:
+The server refuses to start if the scopes include `mqtt:subscribe` or `mqtt:publish`,
+or if they contain no Lynx API scope (one with a colon, such as `device:read`). MQTT is
+not used in this mode, and `permissions.allow_control` must be `false`; per-user control
+is not implemented yet.
+
+This mode needs a Lynx version with OAuth 2.0 API scopes and public clients. Lynx has no
+dynamic client registration, so an administrator registers the MCP client in Lynx
+(Admin → OAuth2 clients):
+
+- Mark the client as public. It has no client secret and uses PKCE.
+- Add the redirect URI the MCP client uses. For a loopback address such as
+  `http://localhost/callback`, Lynx accepts any port, so leave the port out.
+- Allow the scopes above, and no `mqtt:*` scopes.
+
+Then give the client ID to the MCP client. For Claude Code:
 
 ```sh
-claude mcp add --transport http --client-id <lynx-client-id> --callback-port 47123 \
-  lynx https://mcp.example.com/mcp
+claude mcp add --transport http --client-id <lynx-client-id> lynx https://mcp.example.com/mcp
 ```
 
-Register `http://localhost:47123/callback` as the redirect URI, then run `/mcp` in
-Claude Code and choose Authenticate.
+Register `http://localhost/callback` as the redirect URI, then run `/mcp` in Claude Code
+and choose Authenticate.
 
 Limitations:
 
 - Lynx tokens have no audience, so the server cannot check that a token was issued
-  for it. Any valid Lynx access token is accepted.
-- Lynx does not let public clients (PKCE without a client secret) use refresh tokens,
-  so clients must sign in again when the access token expires.
+  for it. Any valid Lynx access token is accepted, with the scopes it was issued with.
+- Lynx search does not yet apply the token's scopes, so `iot_search_objects` can find
+  objects the user can see even when a scope for them was left out.
+- Lynx publishes its authorization server metadata at both
+  `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`.
+  A reverse proxy in front of Lynx must route both paths to the API, or clients that
+  look for the first one cannot find the sign-in endpoints.
 
 ### Enabling control
 

@@ -26,4 +26,6 @@ lynx:
 #   enabled: true
 #   resource: "https://mcp.example.com/mcp"
 #   authorization_server: "https://lynx.iotopen.se"
-#   scopes: ["openid", "offline_access"]
+#   # Optional; defaults to the read scopes the tools need. mqtt:* is not allowed.
+#   scopes: ["openid", "offline_access", "installation:read", "device:read",
+#            "log:read", "schedule:read", "edge:read"]

@@ -30,8 +30,21 @@ type OAuth2Config struct {
 	Resource string `mapstructure:"resource"`
 	// AuthorizationServer is the issuer URL of the Lynx OAuth 2.0 authorization server.
 	AuthorizationServer string `mapstructure:"authorization_server"`
-	// Scopes are the scopes that clients should request from Lynx.
+	// Scopes are the scopes that clients should request from Lynx. Load uses
+	// DefaultOAuth2Scopes when the setting is missing.
 	Scopes []string `mapstructure:"scopes"`
+}
+
+// DefaultOAuth2Scopes cover the read-only tools: openid and offline_access for sign-in
+// and refresh, and the Lynx API scopes that the tools' REST calls need.
+var DefaultOAuth2Scopes = []string{
+	"openid",
+	"offline_access",
+	"installation:read",
+	"device:read",
+	"log:read",
+	"schedule:read",
+	"edge:read",
 }
 
 // PermissionsConfig controls access to operations that change objects or states.
@@ -98,13 +111,44 @@ func (c *Config) Validate() error {
 	return nil
 }
 
-// Validate checks the resource and authorization server URLs.
+// Validate checks the resource and authorization server URLs and the scopes.
 func (c *OAuth2Config) Validate() error {
 	if err := validateHTTPURL("resource", c.Resource); err != nil {
 		return err
 	}
 
-	return validateHTTPURL("authorization_server", c.AuthorizationServer)
+	if err := validateHTTPURL("authorization_server", c.AuthorizationServer); err != nil {
+		return err
+	}
+
+	return validateScopes(c.Scopes)
+}
+
+// validateScopes keeps MQTT out of the scopes and requires at least one Lynx API scope.
+//
+// The server does not use MQTT in OAuth 2.0 mode, so a token with MQTT scopes would only
+// grant access the server never needs. An API scope is required because Lynx gives a
+// token with no API scope (only openid, offline_access, and similar) an empty permission
+// list, which the Lynx MQTT broker currently treats as all of the user's permissions.
+func validateScopes(scopes []string) error {
+	hasAPIScope := false
+
+	for _, scope := range scopes {
+		switch {
+		case scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\"):
+			return fmt.Errorf("scopes must not be empty or contain spaces or quotes: %q", scope)
+		case strings.HasPrefix(scope, "mqtt:"):
+			return fmt.Errorf("scope %q is not allowed: MQTT is not used when oauth2 is enabled", scope)
+		case strings.Contains(scope, ":"):
+			hasAPIScope = true
+		}
+	}
+
+	if !hasAPIScope {
+		return fmt.Errorf("scopes must include at least one Lynx API scope, such as installation:read")
+	}
+
+	return nil
 }
 
 // Validate checks the API credentials, base URL, and MQTT configuration.
@@ -209,6 +253,8 @@ func Load(filePath string) (*Config, error) {
 	}
 
 	slog.Info("Using config file", "file", v.ConfigFileUsed())
+
+	v.SetDefault("oauth2.scopes", DefaultOAuth2Scopes)
 
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
