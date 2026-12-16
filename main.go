@@ -74,8 +74,8 @@ func run(configPath string) error {
 	}
 
 	server.Stateless = cfg.HTTP.Stateless
-	if server.Stateless {
-		slog.Info("MCP sessions disabled; every request stands alone")
+	if !server.Stateless {
+		slog.Info("MCP sessions enabled; ChatGPT needs http.stateless: true")
 	}
 
 	serverErr := make(chan error, 1)

@@ -162,17 +162,17 @@ oauth2:
 	cfg, err := config.Load(path)
 	require.NoError(t, err)
 	require.Equal(t, config.DefaultOAuth2Scopes, cfg.OAuth2.Scopes)
-	require.False(t, cfg.HTTP.Stateless, "sessions stay on unless http.stateless is set")
+	require.True(t, cfg.HTTP.Stateless, "sessions stay off unless http.stateless is false")
 }
 
-func TestLoad_Stateless(t *testing.T) {
+func TestLoad_Sessions(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "lynx-mcp.yaml")
 	require.NoError(t, os.WriteFile(path, []byte(`
 http:
   listen: ":8080"
-  stateless: true
+  stateless: false
   read_timeout: 1s
   read_header_timeout: 1s
   write_timeout: 30s
@@ -188,7 +188,7 @@ oauth2:
 
 	cfg, err := config.Load(path)
 	require.NoError(t, err)
-	require.True(t, cfg.HTTP.Stateless)
+	require.False(t, cfg.HTTP.Stateless)
 }
 
 func TestHTTPConfig_Validate(t *testing.T) {

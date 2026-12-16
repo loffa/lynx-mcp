@@ -61,7 +61,7 @@ type HTTPConfig struct {
 	IdleTimeout       time.Duration `mapstructure:"idle_timeout"`
 	ShutdownTimeout   time.Duration `mapstructure:"shutdown_timeout"`
 	// Stateless serves MCP without sessions: every POST stands alone, and GET and DELETE
-	// return 405. Some hosted clients, such as ChatGPT, work only in this mode.
+	// return 405. It defaults to true because ChatGPT works only in this mode.
 	Stateless bool `mapstructure:"stateless"`
 }
 
@@ -258,6 +258,7 @@ func Load(filePath string) (*Config, error) {
 	slog.Info("Using config file", "file", v.ConfigFileUsed())
 
 	v.SetDefault("oauth2.scopes", DefaultOAuth2Scopes)
+	v.SetDefault("http.stateless", true)
 
 	var cfg Config
 	if err := v.Unmarshal(&cfg); err != nil {
