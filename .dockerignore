@@ -1,0 +1,12 @@
+# Keep credentials and local files out of the build context.
+.git
+.idea
+.env
+lynx-mcp.yaml
+lynx-mcp.yml
+PLAN.md
+*.test
+*.out
+Dockerfile
+compose.yaml
+.dockerignore

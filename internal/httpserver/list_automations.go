@@ -20,7 +20,7 @@ type listAutomationsInput struct {
 
 func (s *Server) newListAutomationsTool() (*mcp.Tool, mcp.ToolHandlerFor[listAutomationsInput, domain.ListAutomationsResult]) {
 	return &mcp.Tool{
-		Name:        "iot.list_automations",
+		Name:        "iot_list_automations",
 		Title:       "List IoT Open Lynx automations",
 		Description: "List configured EdgeApp instances in an installation, optionally restricted to one instance or app. Always returns the full installation including metadata and each instance's saved configuration, version, name, and timestamps. Enriches instances with native EdgeApp details and, by default, the original app.json configuration definition for the configured version. Configuration definitions describe parameters and UI selectors; they are not JSON Schema. Optional enrichment failures preserve instances and add warnings. Results are sorted by instance ID and paginated after filtering; total counts all matches. These are current configurations and do not establish runtime health or historical execution. Function relationships are not inferred from arbitrary configuration values.",
 		InputSchema: map[string]any{
@@ -67,10 +67,15 @@ func (s *Server) newListAutomationsTool() (*mcp.Tool, mcp.ToolHandlerFor[listAut
 			ReadOnlyHint:   true,
 			IdempotentHint: true,
 		},
-	}, func(_ context.Context, _ *mcp.CallToolRequest, input listAutomationsInput) (*mcp.CallToolResult, domain.ListAutomationsResult, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, input listAutomationsInput) (*mcp.CallToolResult, domain.ListAutomationsResult, error) {
+		svc, err := s.service(req)
+		if err != nil {
+			return nil, domain.ListAutomationsResult{}, err
+		}
+
 		includeConfigOptions := input.IncludeConfigOptions == nil || *input.IncludeConfigOptions
 
-		output, err := s.Service.ListAutomations(input.InstallationID, service.AutomationOptions{
+		output, err := svc.ListAutomations(input.InstallationID, service.AutomationOptions{
 			InstanceID:           input.InstanceID,
 			AppID:                input.AppID,
 			IncludeConfigOptions: includeConfigOptions,

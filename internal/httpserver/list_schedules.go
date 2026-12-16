@@ -21,9 +21,9 @@ type listSchedulesInput struct {
 
 func (s *Server) newListSchedulesTool() (*mcp.Tool, mcp.ToolHandlerFor[listSchedulesInput, domain.ListSchedulesResult]) {
 	return &mcp.Tool{
-		Name:        "iot.list_schedules",
+		Name:        "iot_list_schedules",
 		Title:       "List IoT Open Lynx schedules",
-		Description: "List current schedule definitions for an installation, optionally filtered by functions, exact topics, active status, or executor. With no function or topic filter, include all schedules, even those with no matching function. Returns the full installation including metadata, native schedules, and compact matching function summaries with their exact topic_* metadata keys. Use iot.get_object for full function metadata. Matching functions include all functions sharing the target topic. Results are sorted by schedule ID and paginated after filtering; total counts all matches. These definitions identify possible explanations for value changes, but do not prove historical execution or indirect effects through automations. Timing fields are returned as configured; execution times are not calculated.",
+		Description: "List current schedule definitions for an installation, optionally filtered by functions, exact topics, active status, or executor. With no function or topic filter, include all schedules, even those with no matching function. Returns the full installation including metadata, native schedules, and compact matching function summaries with their exact topic_* metadata keys. Use iot_get_object for full function metadata. Matching functions include all functions sharing the target topic. Results are sorted by schedule ID and paginated after filtering; total counts all matches. These definitions identify possible explanations for value changes, but do not prove historical execution or indirect effects through automations. Timing fields are returned as configured; execution times are not calculated.",
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"required":             []string{domain.InstallationIDProperty},
@@ -77,8 +77,13 @@ func (s *Server) newListSchedulesTool() (*mcp.Tool, mcp.ToolHandlerFor[listSched
 			ReadOnlyHint:   true,
 			IdempotentHint: true,
 		},
-	}, func(_ context.Context, _ *mcp.CallToolRequest, input listSchedulesInput) (*mcp.CallToolResult, domain.ListSchedulesResult, error) {
-		output, err := s.Service.ListSchedules(input.InstallationID, service.ScheduleOptions{
+	}, func(_ context.Context, req *mcp.CallToolRequest, input listSchedulesInput) (*mcp.CallToolResult, domain.ListSchedulesResult, error) {
+		svc, err := s.service(req)
+		if err != nil {
+			return nil, domain.ListSchedulesResult{}, err
+		}
+
+		output, err := svc.ListSchedules(input.InstallationID, service.ScheduleOptions{
 			FunctionIDs: input.FunctionIDs,
 			Topics:      input.Topics,
 			Active:      input.Active,

@@ -70,7 +70,7 @@ func TestServer_NewControlFunctionTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, service.ControlFunctionCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.control_function", tool.Name)
+			assert.Equal(t, "iot_control_function", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.False(t, tool.Annotations.ReadOnlyHint)
 			assert.False(t, tool.Annotations.IdempotentHint)

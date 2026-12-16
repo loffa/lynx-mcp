@@ -67,7 +67,7 @@ func TestServer_NewListAutomationsTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, mock.ListAutomationsCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.list_automations", tool.Name)
+			assert.Equal(t, "iot_list_automations", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

@@ -27,14 +27,20 @@ var _ mcpService = &mcpServiceMock{}
 //			GetCurrentValuesFunc: func(installationID int64, functionIDs []int64) (*domain.CurrentValuesResult, error) {
 //				panic("mock out the GetCurrentValues method")
 //			},
-//			GetHistoryFunc: func(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*lynx.V3Log, error) {
+//			GetHistoryFunc: func(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*domain.HistoryResult, error) {
 //				panic("mock out the GetHistory method")
 //			},
 //			GetObjectFunc: func(objectType string, objectID int64, installationID int64, includeRelated bool) (*domain.GetObjectResult, error) {
 //				panic("mock out the GetObject method")
 //			},
+//			GetUserFunc: func(userID int64) (*lynx.User, error) {
+//				panic("mock out the GetUser method")
+//			},
 //			ListAutomationsFunc: func(installationID int64, options service.AutomationOptions) (*domain.ListAutomationsResult, error) {
 //				panic("mock out the ListAutomations method")
+//			},
+//			ListInstallationsFunc: func() (*domain.ListInstallationsResult, error) {
+//				panic("mock out the ListInstallations method")
 //			},
 //			ListSchedulesFunc: func(installationID int64, options service.ScheduleOptions) (*domain.ListSchedulesResult, error) {
 //				panic("mock out the ListSchedules method")
@@ -56,13 +62,19 @@ type mcpServiceMock struct {
 	GetCurrentValuesFunc func(installationID int64, functionIDs []int64) (*domain.CurrentValuesResult, error)
 
 	// GetHistoryFunc mocks the GetHistory method.
-	GetHistoryFunc func(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*lynx.V3Log, error)
+	GetHistoryFunc func(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*domain.HistoryResult, error)
 
 	// GetObjectFunc mocks the GetObject method.
 	GetObjectFunc func(objectType string, objectID int64, installationID int64, includeRelated bool) (*domain.GetObjectResult, error)
 
+	// GetUserFunc mocks the GetUser method.
+	GetUserFunc func(userID int64) (*lynx.User, error)
+
 	// ListAutomationsFunc mocks the ListAutomations method.
 	ListAutomationsFunc func(installationID int64, options service.AutomationOptions) (*domain.ListAutomationsResult, error)
+
+	// ListInstallationsFunc mocks the ListInstallations method.
+	ListInstallationsFunc func() (*domain.ListInstallationsResult, error)
 
 	// ListSchedulesFunc mocks the ListSchedules method.
 	ListSchedulesFunc func(installationID int64, options service.ScheduleOptions) (*domain.ListSchedulesResult, error)
@@ -110,12 +122,20 @@ type mcpServiceMock struct {
 			// IncludeRelated is the includeRelated argument value.
 			IncludeRelated bool
 		}
+		// GetUser holds details about calls to the GetUser method.
+		GetUser []struct {
+			// UserID is the userID argument value.
+			UserID int64
+		}
 		// ListAutomations holds details about calls to the ListAutomations method.
 		ListAutomations []struct {
 			// InstallationID is the installationID argument value.
 			InstallationID int64
 			// Options is the options argument value.
 			Options service.AutomationOptions
+		}
+		// ListInstallations holds details about calls to the ListInstallations method.
+		ListInstallations []struct {
 		}
 		// ListSchedules holds details about calls to the ListSchedules method.
 		ListSchedules []struct {
@@ -132,13 +152,15 @@ type mcpServiceMock struct {
 			Options lynx.SearchOptions
 		}
 	}
-	lockControlFunction  sync.RWMutex
-	lockGetCurrentValues sync.RWMutex
-	lockGetHistory       sync.RWMutex
-	lockGetObject        sync.RWMutex
-	lockListAutomations  sync.RWMutex
-	lockListSchedules    sync.RWMutex
-	lockSearchObjects    sync.RWMutex
+	lockControlFunction   sync.RWMutex
+	lockGetCurrentValues  sync.RWMutex
+	lockGetHistory        sync.RWMutex
+	lockGetObject         sync.RWMutex
+	lockGetUser           sync.RWMutex
+	lockListAutomations   sync.RWMutex
+	lockListInstallations sync.RWMutex
+	lockListSchedules     sync.RWMutex
+	lockSearchObjects     sync.RWMutex
 }
 
 // ControlFunction calls ControlFunctionFunc.
@@ -222,7 +244,7 @@ func (mock *mcpServiceMock) GetCurrentValuesCalls() []struct {
 }
 
 // GetHistory calls GetHistoryFunc.
-func (mock *mcpServiceMock) GetHistory(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*lynx.V3Log, error) {
+func (mock *mcpServiceMock) GetHistory(installationID int64, functionIDs []int64, options lynx.LogOptionsV3) (*domain.HistoryResult, error) {
 	if mock.GetHistoryFunc == nil {
 		panic("mcpServiceMock.GetHistoryFunc: method is nil but mcpService.GetHistory was just called")
 	}
@@ -305,6 +327,38 @@ func (mock *mcpServiceMock) GetObjectCalls() []struct {
 	return calls
 }
 
+// GetUser calls GetUserFunc.
+func (mock *mcpServiceMock) GetUser(userID int64) (*lynx.User, error) {
+	if mock.GetUserFunc == nil {
+		panic("mcpServiceMock.GetUserFunc: method is nil but mcpService.GetUser was just called")
+	}
+	callInfo := struct {
+		UserID int64
+	}{
+		UserID: userID,
+	}
+	mock.lockGetUser.Lock()
+	mock.calls.GetUser = append(mock.calls.GetUser, callInfo)
+	mock.lockGetUser.Unlock()
+	return mock.GetUserFunc(userID)
+}
+
+// GetUserCalls gets all the calls that were made to GetUser.
+// Check the length with:
+//
+//	len(mockedmcpService.GetUserCalls())
+func (mock *mcpServiceMock) GetUserCalls() []struct {
+	UserID int64
+} {
+	var calls []struct {
+		UserID int64
+	}
+	mock.lockGetUser.RLock()
+	calls = mock.calls.GetUser
+	mock.lockGetUser.RUnlock()
+	return calls
+}
+
 // ListAutomations calls ListAutomationsFunc.
 func (mock *mcpServiceMock) ListAutomations(installationID int64, options service.AutomationOptions) (*domain.ListAutomationsResult, error) {
 	if mock.ListAutomationsFunc == nil {
@@ -338,6 +392,33 @@ func (mock *mcpServiceMock) ListAutomationsCalls() []struct {
 	mock.lockListAutomations.RLock()
 	calls = mock.calls.ListAutomations
 	mock.lockListAutomations.RUnlock()
+	return calls
+}
+
+// ListInstallations calls ListInstallationsFunc.
+func (mock *mcpServiceMock) ListInstallations() (*domain.ListInstallationsResult, error) {
+	if mock.ListInstallationsFunc == nil {
+		panic("mcpServiceMock.ListInstallationsFunc: method is nil but mcpService.ListInstallations was just called")
+	}
+	callInfo := struct {
+	}{}
+	mock.lockListInstallations.Lock()
+	mock.calls.ListInstallations = append(mock.calls.ListInstallations, callInfo)
+	mock.lockListInstallations.Unlock()
+	return mock.ListInstallationsFunc()
+}
+
+// ListInstallationsCalls gets all the calls that were made to ListInstallations.
+// Check the length with:
+//
+//	len(mockedmcpService.ListInstallationsCalls())
+func (mock *mcpServiceMock) ListInstallationsCalls() []struct {
+} {
+	var calls []struct {
+	}
+	mock.lockListInstallations.RLock()
+	calls = mock.calls.ListInstallations
+	mock.lockListInstallations.RUnlock()
 	return calls
 }
 

@@ -11,6 +11,9 @@ http:
   write_timeout: 35s
   idle_timeout: 60s
   shutdown_timeout: 15s
+  # Optional: MCP without sessions is the default, because ChatGPT needs it.
+  # Set false to use sessions (Mcp-Session-Id).
+  # stateless: false
 
 lynx:
   api_base: "https://lynx.iotopen.se"
@@ -19,3 +22,13 @@ lynx:
     broker: "ssl://lynx.iotopen.se:8883"
     # Use a different MQTT client ID for each running MCP server.
     client_id: "lynx-mcp-unique-instance"
+
+# Optional: let each MCP client sign in with its own Lynx account instead of using
+# api_key. Requires an empty api_key and allow_control: false. See the README.
+# oauth2:
+#   enabled: true
+#   resource: "https://mcp.example.com/mcp"
+#   authorization_server: "https://lynx.iotopen.se"
+#   # Optional; defaults to the read scopes the tools need. mqtt:* is not allowed.
+#   scopes: ["openid", "offline_access", "installation:read", "device:read",
+#            "log:read", "schedule:read", "edge:read"]

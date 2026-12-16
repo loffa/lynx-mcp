@@ -8,6 +8,8 @@ import (
 	"github.com/IoTOpen/go-lynx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"lynx-mcp/internal/domain"
 )
 
 func TestGetHistoryInput_LogOptions(t *testing.T) {
@@ -94,13 +96,15 @@ func TestIsAggregationMethod(t *testing.T) {
 func TestServer_NewGetHistoryTool(t *testing.T) {
 	t.Parallel()
 
-	output := &lynx.V3Log{Total: 1, Count: 1, LastTime: 1_700_000_000, Data: []lynx.LogEntry{{Topic: "temperature", Value: 21.5}}}
+	output := &domain.HistoryResult{Total: 1, Count: 1, Series: []domain.HistorySeries{{
+		Topic: "temperature", Entries: []domain.HistoryEntry{{Time: "2026-10-01T12:00:00Z", Value: 21.5, Formatted: "21.5"}},
+	}}}
 	tests := map[string]struct {
 		givenInput  getHistoryInput
-		givenOutput *lynx.V3Log
+		givenOutput *domain.HistoryResult
 		givenErr    error
 		wantOptions lynx.LogOptionsV3
-		wantOutput  lynx.V3Log
+		wantOutput  domain.HistoryResult
 		wantErr     bool
 		wantCalls   int
 	}{
@@ -123,7 +127,7 @@ func TestServer_NewGetHistoryTool(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			service := &mcpServiceMock{GetHistoryFunc: func(id int64, functionIDs []int64, options lynx.LogOptionsV3) (*lynx.V3Log, error) {
+			service := &mcpServiceMock{GetHistoryFunc: func(id int64, functionIDs []int64, options lynx.LogOptionsV3) (*domain.HistoryResult, error) {
 				assert.Equal(t, tt.givenInput.InstallationID, id)
 				assert.Equal(t, tt.givenInput.FunctionIDs, functionIDs)
 				assert.Equal(t, tt.wantOptions, options)
@@ -142,7 +146,7 @@ func TestServer_NewGetHistoryTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, service.GetHistoryCalls(), tt.wantCalls)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.get_history", tool.Name)
+			assert.Equal(t, "iot_get_history", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

@@ -66,7 +66,7 @@ func TestServer_NewListSchedulesTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, mock.ListSchedulesCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.list_schedules", tool.Name)
+			assert.Equal(t, "iot_list_schedules", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

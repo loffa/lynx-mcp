@@ -10,6 +10,8 @@ import (
 
 	lynx "github.com/IoTOpen/go-lynx"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"lynx-mcp/internal/domain"
 )
 
 type getHistoryInput struct {
@@ -90,24 +92,29 @@ func isAggregationMethod(method string) bool {
 	return false
 }
 
-func (s *Server) newGetHistoryTool() (*mcp.Tool, mcp.ToolHandlerFor[getHistoryInput, lynx.V3Log]) {
+func (s *Server) newGetHistoryTool() (*mcp.Tool, mcp.ToolHandlerFor[getHistoryInput, domain.HistoryResult]) {
 	return &mcp.Tool{
-		Name:        "iot.get_history",
+		Name:        "iot_get_history",
 		Title:       "Get function value history",
-		Description: "Get historical values for selected Lynx function topics, or all installation topics when function_ids is empty. Defaults to the last 24 hours and 500 newest entries.",
+		Description: "Get historical values for selected Lynx function topics, or all installation topics when function_ids is empty. Defaults to the last 24 hours and 500 newest entries. Results are grouped in series, one per topic, with the functions using that topic; each entry has time (RFC 3339, UTC), value, and formatted (value with unit or state name).",
 		Annotations: &mcp.ToolAnnotations{
 			ReadOnlyHint:   true,
 			IdempotentHint: true,
 		},
-	}, func(_ context.Context, _ *mcp.CallToolRequest, input getHistoryInput) (*mcp.CallToolResult, lynx.V3Log, error) {
-		options, err := input.logOptions()
+	}, func(_ context.Context, req *mcp.CallToolRequest, input getHistoryInput) (*mcp.CallToolResult, domain.HistoryResult, error) {
+		svc, err := s.service(req)
 		if err != nil {
-			return nil, lynx.V3Log{}, err
+			return nil, domain.HistoryResult{}, err
 		}
 
-		output, err := s.Service.GetHistory(input.InstallationID, input.FunctionIDs, options)
+		options, err := input.logOptions()
 		if err != nil {
-			return nil, lynx.V3Log{}, err
+			return nil, domain.HistoryResult{}, err
+		}
+
+		output, err := svc.GetHistory(input.InstallationID, input.FunctionIDs, options)
+		if err != nil {
+			return nil, domain.HistoryResult{}, err
 		}
 
 		return nil, *output, nil

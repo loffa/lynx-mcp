@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	lynx "github.com/IoTOpen/go-lynx"
 
@@ -31,14 +32,16 @@ func (s *Service) GetCurrentValues(installationID int64, functionIDs []int64) (*
 		Functions: make([]domain.CurrentValueResult, len(functions)),
 	}
 
+	now := s.now()
+
 	for i, function := range functions {
-		result.Functions[i] = function.currentValueResult(statuses)
+		result.Functions[i] = function.currentValueResult(statuses, now)
 	}
 
 	return result, nil
 }
 
-func (f functionTopics) currentValueResult(statuses map[string]*lynx.LogEntry) domain.CurrentValueResult {
+func (f functionTopics) currentValueResult(statuses map[string]*lynx.LogEntry, now time.Time) domain.CurrentValueResult {
 	result := domain.CurrentValueResult{
 		Function: f.function,
 		Topics:   make([]domain.CurrentValueTopic, len(f.topics)),
@@ -46,11 +49,21 @@ func (f functionTopics) currentValueResult(statuses map[string]*lynx.LogEntry) d
 
 	for i, key := range slices.Sorted(maps.Keys(f.topics)) {
 		topic := f.topics[key]
+		status := statuses[topic]
 		result.Topics[i] = domain.CurrentValueTopic{
 			Key:    key,
 			Topic:  topic,
-			Status: statuses[topic],
+			Status: status,
 		}
+
+		if status == nil {
+			continue
+		}
+
+		age := max(int64(now.Sub(status.Time()).Seconds()), 0)
+		result.Topics[i].Formatted = formatValue(f.function, key, status.Value)
+		result.Topics[i].Time = formatTimestamp(status.Timestamp)
+		result.Topics[i].AgeSeconds = &age
 	}
 
 	return result

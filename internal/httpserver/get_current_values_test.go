@@ -57,7 +57,7 @@ func TestServer_NewGetCurrentValuesTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, service.GetCurrentValuesCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.get_current_values", tool.Name)
+			assert.Equal(t, "iot_get_current_values", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

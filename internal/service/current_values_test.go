@@ -3,6 +3,7 @@ package service
 import (
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/IoTOpen/go-lynx"
 	"github.com/stretchr/testify/assert"
@@ -14,9 +15,17 @@ import (
 func TestService_GetCurrentValues(t *testing.T) {
 	t.Parallel()
 
-	first := &lynx.Function{ID: 1, Meta: lynx.Meta{"topic_write": "setpoint", "topic_read": "temperature"}}
+	first := &lynx.Function{ID: 1, Meta: lynx.Meta{"topic_write": "setpoint", "topic_read": "temperature", "unit": "°C"}}
 	second := &lynx.Function{ID: 2, Meta: lynx.Meta{"topic_read": "temperature"}}
-	status := &lynx.LogEntry{Topic: "temperature", Value: 21.5}
+	status := &lynx.LogEntry{Topic: "temperature", Value: 21.5, Timestamp: 1_700_000_000}
+	now := time.Unix(1_700_000_090, 0)
+	age := int64(90)
+	reported := func(formatted string) domain.CurrentValueTopic {
+		return domain.CurrentValueTopic{
+			Key: "read", Topic: "temperature", Status: status,
+			Formatted: formatted, Time: "2023-11-14T22:13:20Z", AgeSeconds: &age,
+		}
+	}
 
 	tests := map[string]struct {
 		givenInstallationID int64
@@ -48,9 +57,9 @@ func TestService_GetCurrentValues(t *testing.T) {
 			givenFunctions: lynx.FunctionList{first, second},
 			givenStatus:    lynx.Status{status, {Topic: "unrelated", Value: 99}},
 			wantResult: &domain.CurrentValuesResult{Functions: []domain.CurrentValueResult{
-				{Function: second, Topics: []domain.CurrentValueTopic{{Key: "read", Topic: "temperature", Status: status}}},
+				{Function: second, Topics: []domain.CurrentValueTopic{reported("21.5")}},
 				{Function: first, Topics: []domain.CurrentValueTopic{
-					{Key: "read", Topic: "temperature", Status: status},
+					reported("21.5 °C"),
 					{Key: "write", Topic: "setpoint"},
 				}},
 			}},
@@ -77,7 +86,7 @@ func TestService_GetCurrentValues(t *testing.T) {
 					return tt.givenStatus, tt.givenStatusErr
 				},
 			}
-			s := &Service{V2Client: client}
+			s := &Service{V2Client: client, Clock: func() time.Time { return now }}
 
 			gotResult, err := s.GetCurrentValues(tt.givenInstallationID, tt.givenFunctionIDs)
 			if tt.wantErr {

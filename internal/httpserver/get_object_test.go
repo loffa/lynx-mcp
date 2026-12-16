@@ -90,7 +90,7 @@ func TestServer_NewGetObjectTool(t *testing.T) {
 			assert.Len(t, service.GetObjectCalls(), 1)
 
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.get_object", tool.Name)
+			assert.Equal(t, "iot_get_object", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

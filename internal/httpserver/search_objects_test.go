@@ -61,7 +61,7 @@ func TestServer_NewSearchObjectsTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, service.SearchObjectsCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.search_objects", tool.Name)
+			assert.Equal(t, "iot_search_objects", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

@@ -8,6 +8,8 @@ import (
 	"github.com/IoTOpen/go-lynx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"lynx-mcp/internal/domain"
 )
 
 func TestService_GetHistory(t *testing.T) {
@@ -32,6 +34,18 @@ func TestService_GetHistory(t *testing.T) {
 		AggrInterval: time.Hour,
 	}
 	filteredOptions := options
+	unmatched := &domain.HistoryResult{Total: 1, Count: 1, Series: []domain.HistorySeries{{
+		Topic: "sensor/temperature", Functions: []domain.HistoryFunction{},
+		Entries: []domain.HistoryEntry{{Time: formatTimestamp(1_700_000_000), Value: 21.5, Formatted: "21.5"}},
+	}}}
+	matched := &domain.HistoryResult{Total: 1, Count: 1, Series: []domain.HistorySeries{{
+		Topic: "sensor/temperature",
+		Functions: []domain.HistoryFunction{
+			{FunctionSummary: domain.FunctionSummary{ID: 1, Name: "Temperature"}, Key: "read"},
+			{FunctionSummary: domain.FunctionSummary{ID: 1, Name: "Temperature"}, Key: "write"},
+		},
+		Entries: []domain.HistoryEntry{{Time: formatTimestamp(1_700_000_000), Value: 21.5, Formatted: "21.5 °C"}},
+	}}}
 	filteredOptions.TopicFilter = []string{"sensor/humidity", "sensor/temperature"}
 
 	tests := map[string]struct {
@@ -41,7 +55,7 @@ func TestService_GetHistory(t *testing.T) {
 		givenFunctions        lynx.FunctionList
 		givenFunctionsErr     error
 		givenLogErr           error
-		wantLog               *lynx.V3Log
+		wantResult            *domain.HistoryResult
 		wantOptions           lynx.LogOptionsV3
 		wantErr               bool
 		wantGetFunctionsCalls int
@@ -66,23 +80,46 @@ func TestService_GetHistory(t *testing.T) {
 			wantErr:             true,
 		},
 		"zero options are passed through for client defaults": {
-			givenInstallationID: 42,
-			wantLog:             log,
-			wantLogCalls:        1,
+			givenInstallationID:   42,
+			wantResult:            unmatched,
+			wantGetFunctionsCalls: 1,
+			wantLogCalls:          1,
 		},
 		"maximum limit is accepted": {
-			givenInstallationID: 42,
-			givenOptions:        lynx.LogOptionsV3{Limit: 10_000},
-			wantLog:             log,
-			wantOptions:         lynx.LogOptionsV3{Limit: 10_000},
-			wantLogCalls:        1,
+			givenInstallationID:   42,
+			givenOptions:          lynx.LogOptionsV3{Limit: 10_000},
+			wantResult:            unmatched,
+			wantOptions:           lynx.LogOptionsV3{Limit: 10_000},
+			wantGetFunctionsCalls: 1,
+			wantLogCalls:          1,
 		},
 		"installation history preserves supplied options": {
+			givenInstallationID:   42,
+			givenOptions:          options,
+			wantResult:            unmatched,
+			wantOptions:           options,
+			wantGetFunctionsCalls: 1,
+			wantLogCalls:          1,
+		},
+		"installation history names functions using each topic": {
 			givenInstallationID: 42,
 			givenOptions:        options,
-			wantLog:             log,
-			wantOptions:         options,
-			wantLogCalls:        1,
+			givenFunctions: lynx.FunctionList{
+				{ID: 2, Meta: lynx.Meta{"topic_read": "sensor/humidity"}},
+				{ID: 1, Meta: lynx.Meta{
+					"name": "Temperature", "unit": "°C", "topic_read": "sensor/temperature", "topic_write": "sensor/temperature",
+				}},
+			},
+			wantResult:            matched,
+			wantOptions:           options,
+			wantGetFunctionsCalls: 1,
+			wantLogCalls:          1,
+		},
+		"installation function loading error prevents loading history": {
+			givenInstallationID:   42,
+			givenFunctionsErr:     fmt.Errorf("mock error"),
+			wantErr:               true,
+			wantGetFunctionsCalls: 1,
 		},
 		"function topics replace the filter and preserve other options": {
 			givenInstallationID: 42,
@@ -90,12 +127,12 @@ func TestService_GetHistory(t *testing.T) {
 			givenOptions:        options,
 			givenFunctions: lynx.FunctionList{
 				{ID: 1, Meta: lynx.Meta{
-					"topic_read": "sensor/temperature", "topic_write": "sensor/temperature",
+					"name": "Temperature", "unit": "°C", "topic_read": "sensor/temperature", "topic_write": "sensor/temperature",
 				}},
 				{ID: 2, Meta: lynx.Meta{"topic_read": "sensor/humidity"}},
 				{ID: 3, Meta: lynx.Meta{"topic_read": "unrelated/topic"}},
 			},
-			wantLog:               log,
+			wantResult:            matched,
 			wantOptions:           filteredOptions,
 			wantGetFunctionsCalls: 1,
 			wantLogCalls:          1,
@@ -113,12 +150,13 @@ func TestService_GetHistory(t *testing.T) {
 			wantGetFunctionsCalls: 1,
 		},
 		"log client error is returned without a result": {
-			givenInstallationID: 42,
-			givenOptions:        options,
-			givenLogErr:         fmt.Errorf("mock error"),
-			wantOptions:         options,
-			wantErr:             true,
-			wantLogCalls:        1,
+			givenInstallationID:   42,
+			givenOptions:          options,
+			givenLogErr:           fmt.Errorf("mock error"),
+			wantOptions:           options,
+			wantErr:               true,
+			wantGetFunctionsCalls: 1,
+			wantLogCalls:          1,
 		},
 	}
 
@@ -138,13 +176,13 @@ func TestService_GetHistory(t *testing.T) {
 			}
 			s := &Service{V2Client: v2, V3Client: v3}
 
-			gotLog, err := s.GetHistory(tt.givenInstallationID, tt.givenFunctionIDs, tt.givenOptions)
+			gotResult, err := s.GetHistory(tt.givenInstallationID, tt.givenFunctionIDs, tt.givenOptions)
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {
 				require.NoError(t, err)
 			}
-			assert.Equal(t, tt.wantLog, gotLog)
+			assert.Equal(t, tt.wantResult, gotResult)
 
 			functionCalls := v2.GetFunctionsCalls()
 			require.Len(t, functionCalls, tt.wantGetFunctionsCalls)
@@ -162,4 +200,44 @@ func TestService_GetHistory(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFunctionTopicList_HistoryResult(t *testing.T) {
+	t.Parallel()
+
+	switchFunction := &lynx.Function{ID: 5, Type: "switch", Meta: lynx.Meta{"name": "Lamp", "topic_read": "b/switch", "state_on": "1", "state_off": "0"}}
+	temperature := &lynx.Function{ID: 3, Type: "temp", Meta: lynx.Meta{"name": "Temp", "topic_read": "a/temp", "unit": "°C"}}
+	functions := functionTopicList{
+		{function: switchFunction, topics: allFunctionTopics(switchFunction)},
+		{function: temperature, topics: allFunctionTopics(temperature)},
+	}
+	log := &lynx.V3Log{Total: 9, Data: []lynx.LogEntry{
+		{Topic: "b/switch", Value: 1, Timestamp: 1_700_000_200},
+		{Topic: "a/temp", Value: 21.5, Timestamp: 1_700_000_100},
+		{Topic: "b/switch", Value: 0, Timestamp: 1_700_000_000},
+		{Topic: "c/unknown", Value: 2.25, Timestamp: 1_700_000_000},
+	}}
+
+	got := functions.historyResult(log)
+
+	assert.Equal(t, &domain.HistoryResult{Total: 9, Count: 4, Series: []domain.HistorySeries{
+		{
+			Topic:     "a/temp",
+			Functions: []domain.HistoryFunction{{FunctionSummary: domain.FunctionSummary{ID: 3, Name: "Temp", ModelType: "temp"}, Key: "read"}},
+			Entries:   []domain.HistoryEntry{{Time: "2023-11-14T22:15:00Z", Value: 21.5, Formatted: "21.5 °C"}},
+		},
+		{
+			Topic:     "b/switch",
+			Functions: []domain.HistoryFunction{{FunctionSummary: domain.FunctionSummary{ID: 5, Name: "Lamp", ModelType: "switch"}, Key: "read"}},
+			Entries: []domain.HistoryEntry{
+				{Time: "2023-11-14T22:16:40Z", Value: 1, Formatted: "on"},
+				{Time: "2023-11-14T22:13:20Z", Value: 0, Formatted: "off"},
+			},
+		},
+		{
+			Topic:     "c/unknown",
+			Functions: []domain.HistoryFunction{},
+			Entries:   []domain.HistoryEntry{{Time: "2023-11-14T22:13:20Z", Value: 2.25, Formatted: "2.25"}},
+		},
+	}}, got)
 }

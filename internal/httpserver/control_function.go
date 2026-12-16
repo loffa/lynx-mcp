@@ -18,9 +18,9 @@ func (s *Server) newControlFunctionTool() (*mcp.Tool, mcp.ToolHandlerFor[control
 	destructive := true
 
 	return &mcp.Tool{
-		Name:        "iot.control_function",
+		Name:        "iot_control_function",
 		Title:       "Control an IoT Open Lynx function",
-		Description: "Submit numeric values to writable MQTT topics configured on a function. Requires permissions.allow_control. Use iot.get_object to inspect topic_write, topic_write_*, state_*, and min/max metadata. Validates the entire batch before publishing. Channel-specific min_<channel>/max_<channel> bounds and state_<channel>_* sets take precedence over function-level metadata. Any matching declared state is accepted; otherwise applicable inclusive bounds are enforced. States without bounds restrict values to those states; no constraints allow any finite number. Invalid constraints are errors. Adds the installation's client-ID topic prefix when absent and rejects other client IDs and duplicate destinations. Publishes in input order with QoS 1 and retain false, stopping at the first error. Results include full installation and function objects, validation details, and per-write submitted, failed, or not_attempted status. Submission does not confirm device state; delivery may be uncertain on failure. Do not blindly retry partial batches.",
+		Description: "Submit numeric values to writable MQTT topics configured on a function. Requires permissions.allow_control. Use iot_get_object to inspect topic_write, topic_write_*, state_*, and min/max metadata. Validates the entire batch before publishing. Channel-specific min_<channel>/max_<channel> bounds and state_<channel>_* sets take precedence over function-level metadata. Any matching declared state is accepted; otherwise applicable inclusive bounds are enforced. States without bounds restrict values to those states; no constraints allow any finite number. Invalid constraints are errors. Adds the installation's client-ID topic prefix when absent and rejects other client IDs and duplicate destinations. Publishes in input order with QoS 1 and retain false, stopping at the first error. Results include full installation and function objects, validation details, and per-write submitted, failed, or not_attempted status. Submission does not confirm device state; delivery may be uncertain on failure. Do not blindly retry partial batches.",
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"required":             []string{domain.InstallationIDProperty, "function_id", "writes"},
@@ -64,8 +64,13 @@ func (s *Server) newControlFunctionTool() (*mcp.Tool, mcp.ToolHandlerFor[control
 			IdempotentHint:  false,
 			DestructiveHint: &destructive,
 		},
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input controlFunctionInput) (*mcp.CallToolResult, domain.ControlFunctionResult, error) {
-		output, err := s.Service.ControlFunction(ctx, input.InstallationID, input.FunctionID, input.Writes)
+	}, func(ctx context.Context, req *mcp.CallToolRequest, input controlFunctionInput) (*mcp.CallToolResult, domain.ControlFunctionResult, error) {
+		svc, err := s.service(req)
+		if err != nil {
+			return nil, domain.ControlFunctionResult{}, err
+		}
+
+		output, err := svc.ControlFunction(ctx, input.InstallationID, input.FunctionID, input.Writes)
 		if err != nil {
 			if output == nil {
 				return nil, domain.ControlFunctionResult{}, err

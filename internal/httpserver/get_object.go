@@ -17,7 +17,7 @@ type getObjectInput struct {
 
 func (s *Server) newGetObjectTool() (*mcp.Tool, mcp.ToolHandlerFor[getObjectInput, domain.GetObjectResult]) {
 	return &mcp.Tool{
-		Name:        "iot.get_object",
+		Name:        "iot_get_object",
 		Title:       "Get an IoT Open Lynx object",
 		Description: "Get a function, device, or installation by its known ID, always including the full installation. Functions and devices require installation_id. By default, functions include the device linked through meta.device_id, and devices include all linked functions as summaries sorted by ID. Enrichment is one level deep. A missing linked device is null; optional relationship failures are reported in warnings. Set include_related to false to skip relationship lookups. Native function and device type fields describe their Lynx model type; the outer type identifies the entity category.",
 		InputSchema: map[string]any{
@@ -50,10 +50,15 @@ func (s *Server) newGetObjectTool() (*mcp.Tool, mcp.ToolHandlerFor[getObjectInpu
 			ReadOnlyHint:   true,
 			IdempotentHint: true,
 		},
-	}, func(_ context.Context, _ *mcp.CallToolRequest, input getObjectInput) (*mcp.CallToolResult, domain.GetObjectResult, error) {
+	}, func(_ context.Context, req *mcp.CallToolRequest, input getObjectInput) (*mcp.CallToolResult, domain.GetObjectResult, error) {
+		svc, err := s.service(req)
+		if err != nil {
+			return nil, domain.GetObjectResult{}, err
+		}
+
 		includeRelated := input.IncludeRelated == nil || *input.IncludeRelated
 
-		output, err := s.Service.GetObject(input.Type, input.ID, input.InstallationID, includeRelated)
+		output, err := svc.GetObject(input.Type, input.ID, input.InstallationID, includeRelated)
 		if err != nil {
 			return nil, domain.GetObjectResult{}, err
 		}

@@ -48,6 +48,35 @@ The MCP endpoint is now available at `http://127.0.0.1:8080/mcp`. Control is dis
 in the example configuration. Stop the server with Ctrl+C; SIGTERM also triggers
 graceful shutdown.
 
+### Running with Docker
+
+The [Dockerfile](Dockerfile) builds a static binary into a distroless image that runs
+as a non-root user (UID 65532). [compose.yaml](compose.yaml) runs it with
+`./lynx-mcp.yaml` mounted read-only at `/etc/iot-open/lynx-mcp.yaml`.
+
+In `lynx-mcp.yaml`, set `http.listen` to `":8080"`. An address such as
+`127.0.0.1:8080` would only be reachable from inside the container. The container
+user must be able to read the file, so do not restrict it to your own user with
+`chmod 600`.
+
+```sh
+docker compose up -d --build
+docker compose logs -f
+```
+
+Compose publishes the port on `127.0.0.1:8080` only. Set `LYNX_MCP_PORT` to use
+another host port. For access from other machines, put a reverse proxy with TLS in
+front of it, and with OAuth 2.0 set `oauth2.resource` to the public URL.
+Restart the container after changing the config: `docker compose restart`.
+
+Without Compose:
+
+```sh
+docker build -t lynx-mcp .
+docker run --rm -p 127.0.0.1:8080:8080 \
+  -v "$PWD/lynx-mcp.yaml:/etc/iot-open/lynx-mcp.yaml:ro" lynx-mcp
+```
+
 ## Configuration
 
 [config.example.yaml](config.example.yaml) contains a complete starting configuration:
@@ -64,10 +93,15 @@ the configuration before connecting to Lynx.
 | `http.write_timeout` | Maximum time to write a response. Must be at least `30s`, the Lynx HTTP request timeout. |
 | `http.idle_timeout` | Maximum time an idle HTTP connection stays open. |
 | `http.shutdown_timeout` | Time allowed for graceful HTTP shutdown. |
+| `http.stateless` | Serves MCP without sessions: each POST is handled on its own, with no `Mcp-Session-Id`, and `GET` and `DELETE` return `405`. Defaults to `true`, because ChatGPT stops after `initialize` when the server uses sessions. Set `false` to use sessions. |
 | `lynx.api_base` | Absolute HTTP or HTTPS base URL for the Lynx API. |
-| `lynx.api_key` | API key used by the server to authenticate with Lynx. |
+| `lynx.api_key` | API key used by the server to authenticate with Lynx. Must be empty when `oauth2.enabled` is `true`. |
 | `lynx.mqtt.broker` | MQTT broker URL, including scheme and port. |
 | `lynx.mqtt.client_id` | Nonempty MQTT client identifier, unique to each running server instance. |
+| `oauth2.enabled` | Requires each MCP client to sign in with Lynx using OAuth 2.0 instead of using `lynx.api_key`. MQTT settings are then not used. |
+| `oauth2.resource` | Public URL of the MCP endpoint, as clients connect to it. |
+| `oauth2.authorization_server` | Issuer URL of the Lynx OAuth 2.0 authorization server. |
+| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need; `mqtt:*` is not allowed. |
 
 All HTTP timeout values must be positive durations, such as `5s` or `1m`.
 
@@ -103,29 +137,60 @@ inspect the schedules in an installation.
 
 | Tool | Purpose | Main inputs |
 | --- | --- | --- |
-| `iot.search_objects` | Search accessible installations, devices, and functions, or list devices and functions in one installation. | `query` or `installation_id`; optional `types`, `metadata`, `limit`, `offset`. |
-| `iot.get_object` | Retrieve an object with its full installation and optional related objects. | `type`, `id`; `installation_id` required for devices and functions; optional `include_related`. |
-| `iot.get_current_values` | Retrieve the latest known values for all configured topics on selected functions. | `installation_id`, nonempty `function_ids`. |
-| `iot.get_history` | Retrieve historical values for selected functions or all installation topics. | `installation_id`; optional `function_ids`, `from`, `to`, `limit`, `aggregation_method`, `aggregation_interval`. |
-| `iot.list_schedules` | Inspect schedule definitions and functions sharing their target topics. | `installation_id`; optional `function_ids`, `topics`, `active`, `executor`, `limit`, `offset`. |
-| `iot.list_automations` | Inspect configured EdgeApp instances, saved configuration, and app details. | `installation_id`; optional `instance_id`, `app_id`, `include_config_options`, `limit`, `offset`. |
-| `iot.control_function` | Submit numeric values to a function's configured writable MQTT topics. | `installation_id`, `function_id`, `writes`; requires control permission. |
+| `iot_list_installations` | List the installations the API key can access, with ID, name, time zone, and organization. | None. |
+| `iot_search_objects` | Search accessible installations, devices, and functions, or list devices and functions in one installation. | `query` or `installation_id`; optional `types`, `metadata`, `limit`, `offset`. |
+| `iot_get_object` | Retrieve an object with its full installation and optional related objects. | `type`, `id`; `installation_id` required for devices and functions; optional `include_related`. |
+| `iot_get_current_values` | Retrieve the latest known values for all configured topics on selected functions. | `installation_id`, nonempty `function_ids`. |
+| `iot_get_history` | Retrieve historical values for selected functions or all installation topics. | `installation_id`; optional `function_ids`, `from`, `to`, `limit`, `aggregation_method`, `aggregation_interval`. |
+| `iot_list_schedules` | Inspect schedule definitions and functions sharing their target topics. | `installation_id`; optional `function_ids`, `topics`, `active`, `executor`, `limit`, `offset`. |
+| `iot_list_automations` | Inspect configured EdgeApp instances, saved configuration, and app details. | `installation_id`; optional `instance_id`, `app_id`, `include_config_options`, `limit`, `offset`. |
+| `iot_control_function` | Submit numeric values to a function's configured writable MQTT topics. | `installation_id`, `function_id`, `writes`; requires control permission. |
+| `iot_get_user` | Retrieve a user by ID, for example from an installation's `users` list. | `id`; other users require the API key to have user list permission. |
+
+Tool names use underscores, such as `iot_search_objects`, because local model
+runtimes and OpenAI-compatible APIs reject dots in tool names. Earlier versions used
+dotted names such as `iot.search_objects`; update clients and prompts that refer to
+them.
 
 ### Finding and inspecting objects
 
-Use `query: "*"` to search all accessible objects. Filter entity categories with
+Start with `iot_list_installations` to get installation IDs; it takes no arguments.
+
+A `query` matches anywhere in names and metadata values: the server surrounds a
+query without `*` with wildcards, so `bedroom` is sent to Lynx as `*bedroom*`. A
+query that already contains `*`, such as `bed*`, is sent unchanged. Use
+`query: "*"` to search all accessible objects. Filter entity categories with
 `types`: `installation`, `device`, or `function`. Metadata filters accept string
 values and support the `*` wildcard.
 
-When supplying `installation_id`, omit `query` or use `"*"`. This mode lists only
-devices and functions in that installation. Search results distinguish the entity
-category (`type`) from the DeviceX or FunctionX model type (`model_type`).
+When supplying `installation_id`, results are limited to devices and functions in
+that installation. With a `query`, the server runs the Lynx text search and keeps the
+installation's matches, so metadata values such as a `location` are found too.
+Without `query`, or with `"*"`, it lists all of the installation's devices and
+functions. Search results distinguish the entity category (`type`) from the DeviceX
+or FunctionX model type (`model_type`).
+
+The server also sends MCP instructions that explain this data model and the
+typical workflow. They open with a short quick start for smaller models, followed by
+the details that larger models use.
+
+Tool input schemas avoid top-level `anyOf`, `oneOf`, and `allOf`, which many local
+model runtimes and OpenAI-compatible APIs reject. Rules such as "supply `query` or
+`installation_id`" are checked by the server instead, and the error tells the model
+what to call.
+
+#### Smaller models
+
+Some MCP clients hide tools behind their own search layer, such as `tool_search`,
+`tool_describe`, and `tool_call`. Small models often fail to use that layer and
+never reach the Lynx tools. If your client allows it, load this server's tools
+directly; there are only nine of them.
 
 For example, these are tool names and arguments to send through an MCP client:
 
 ```json
 {
-  "name": "iot.search_objects",
+  "name": "iot_search_objects",
   "arguments": {
     "installation_id": 123,
     "types": ["function"],
@@ -139,7 +204,7 @@ Replace example IDs with IDs from your Lynx environment. To inspect a known func
 
 ```json
 {
-  "name": "iot.get_object",
+  "name": "iot_get_object",
   "arguments": {
     "type": "function",
     "id": 456,
@@ -157,10 +222,20 @@ with a maximum limit of 10,000.
 
 ### Current values and history
 
-Current values are the latest known reports. A configured topic with no reported
-value has `status: null`.
+Current values are the latest known reports. Besides the raw `status`, each reported
+topic has `formatted`, `time`, and `age_seconds`; a configured topic with no reported
+value has `status: null` and none of these fields.
 
-History defaults to the last 24 hours and the 500 newest entries. Omit `function_ids`
+`formatted` follows the function metadata: `format_<topic>` (for example
+`format_read`), then `format`, then the value with `unit`, then a matching `state_*`
+name or its `text_*` label, and finally the plain number. A format string that does
+not fit the value falls back to the plain number, with `unit` if set. `time` is
+RFC 3339 in UTC.
+
+History groups entries into `series`, one per topic, and lists the functions
+configured with each topic and the key they use it with, such as `read`. Each entry has
+`time` (RFC 3339, UTC), `value`, and `formatted`, which follows the same rules as for
+current values. History defaults to the last 24 hours and the 500 newest entries. Omit `function_ids`
 or pass an empty list to retrieve all installation topics. History supports a limit
 of up to 10,000 entries and RFC 3339 timestamps for `from` and `to`.
 
@@ -181,10 +256,84 @@ prove historical execution, or calculate schedule execution times.
 
 ## Permissions and security
 
-The server uses one configured Lynx API key for all MCP clients. Its HTTP endpoint
-does not implement client authentication or TLS. Bind to loopback for local use;
+By default, the server uses one configured Lynx API key for all MCP clients. Its HTTP
+endpoint then does not implement client authentication or TLS. Bind to loopback for local use;
 for shared access, put it behind an authenticated HTTPS reverse proxy and restrict
 network access. Connected clients share the access granted by the configured key.
+
+With `oauth2.enabled`, each client instead signs in with its own Lynx account, as
+described in [Signing in with OAuth 2.0](#signing-in-with-oauth-20).
+
+### Signing in with OAuth 2.0
+
+In OAuth 2.0 mode, the server is a protected resource (RFC 9728) and Lynx is the
+authorization server. An MCP client that calls `/mcp` without a valid token gets `401`
+with a `WWW-Authenticate` header that points to `/.well-known/oauth-protected-resource/mcp`
+and lists the scopes to request. The client then signs the user in with Lynx
+(authorization code with PKCE) and sends the Lynx access token as
+`Authorization: Bearer`. The server checks each token against the Lynx userinfo
+endpoint, caches the result for one minute, and calls Lynx with the user's own token.
+Lynx then decides what each user can see, limited to the scopes the user approved.
+
+```yaml
+lynx:
+  api_base: "https://lynx.example.com"
+  # api_key must be empty: every client uses its own token.
+oauth2:
+  enabled: true
+  # Public URL of the MCP endpoint, as clients connect to it.
+  resource: "https://mcp.example.com/mcp"
+  # Issuer of the Lynx authorization server, usually the same as api_base.
+  authorization_server: "https://lynx.example.com"
+  # Optional. Without this setting, the server asks for the scopes below.
+  scopes:
+    - openid
+    - offline_access
+    - installation:read
+    - device:read
+    - log:read
+    - schedule:read
+    - edge:read
+```
+
+The default scopes cover every tool. To look up users other than the signed-in user,
+add `user:read`. Leave out a scope to keep its tools from reading that data; they then
+return an error from Lynx. `offline_access` lets the client refresh its access token
+without signing in again.
+
+The server refuses to start if the scopes include `mqtt:subscribe` or `mqtt:publish`,
+or if they contain no Lynx API scope (one with a colon, such as `device:read`). MQTT is
+not used in this mode, and `permissions.allow_control` must be `false`; per-user control
+is not implemented yet.
+
+This mode needs a Lynx version with OAuth 2.0 API scopes and public clients. Lynx has no
+dynamic client registration, so an administrator registers the MCP client in Lynx
+(Admin → OAuth2 clients):
+
+- Mark the client as public. It has no client secret and uses PKCE.
+- Add the redirect URI the MCP client uses. For a loopback address such as
+  `http://localhost/callback`, Lynx accepts any port, so leave the port out.
+- Allow the scopes above, and no `mqtt:*` scopes.
+
+Then give the client ID to the MCP client. For Claude Code:
+
+```sh
+claude mcp add --transport http --client-id <lynx-client-id> lynx https://mcp.example.com/mcp
+```
+
+Register `http://localhost/callback` as the redirect URI, then run `/mcp` in Claude Code
+and choose Authenticate.
+
+Limitations:
+
+- Lynx tokens have no audience, so the server cannot check that a token was issued
+  for it. Any valid Lynx access token is accepted, with the scopes it was issued with.
+- Lynx search does not yet apply the token's scopes, so `iot_search_objects` can find
+  objects the user can see even when a scope for them was left out.
+- Lynx publishes its authorization server metadata at both
+  `/.well-known/oauth-authorization-server` and `/.well-known/openid-configuration`.
+  A reverse proxy in front of Lynx must route both paths to the API, or clients that
+  look for the first one cannot find the sign-in endpoints.
 
 ### Enabling control
 
@@ -198,13 +347,13 @@ permissions:
 The control tool remains discoverable when control is disabled, but calls are
 rejected. This permission controls publishing; MQTT still connects at startup.
 
-Before writing, inspect the function with `iot.get_object` to identify its
+Before writing, inspect the function with `iot_get_object` to identify its
 `topic_write` or `topic_write_*` metadata keys and its declared states and bounds.
 A control request uses metadata keys rather than raw MQTT topics:
 
 ```json
 {
-  "name": "iot.control_function",
+  "name": "iot_control_function",
   "arguments": {
     "installation_id": 123,
     "function_id": 456,
