@@ -1,4 +1,4 @@
-package config_test
+package config
 
 import (
 	"os"
@@ -7,33 +7,31 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
-
-	"lynx-mcp/internal/config"
 )
 
 func TestConfig_Validate(t *testing.T) {
 	t.Parallel()
 
-	http := config.HTTPConfig{
+	http := HTTPConfig{
 		Listen:            ":8080",
 		ReadTimeout:       time.Second,
 		ReadHeaderTimeout: time.Second,
-		WriteTimeout:      config.LynxRequestTimeout,
+		WriteTimeout:      LynxRequestTimeout,
 		IdleTimeout:       time.Minute,
 		ShutdownTimeout:   time.Second,
 	}
-	lynx := config.LynxConfig{
+	lynx := LynxConfig{
 		APIBase: "https://lynx.example.com",
 		APIKey:  "test-key",
-		MQTT:    config.MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"},
+		MQTT:    MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"},
 	}
-	oauth2 := config.OAuth2Config{
+	oauth2 := OAuth2Config{
 		Enabled:             true,
 		Resource:            "https://mcp.example.com/mcp",
 		AuthorizationServer: "https://lynx.example.com",
-		Scopes:              config.DefaultOAuth2Scopes,
+		Scopes:              defaultOAuth2Scopes,
 	}
-	withScopes := func(scopes ...string) config.OAuth2Config {
+	withScopes := func(scopes ...string) OAuth2Config {
 		c := oauth2
 		c.Scopes = scopes
 
@@ -41,86 +39,86 @@ func TestConfig_Validate(t *testing.T) {
 	}
 
 	tests := map[string]struct {
-		givenConfig config.Config
+		givenConfig Config
 		wantErr     bool
 	}{
 		"valid with control disabled": {
-			givenConfig: config.Config{HTTP: http, Lynx: lynx},
+			givenConfig: Config{HTTP: http, Lynx: lynx},
 		},
 		"valid with control enabled": {
-			givenConfig: config.Config{HTTP: http, Lynx: lynx, Permissions: config.PermissionsConfig{AllowControl: true}},
+			givenConfig: Config{HTTP: http, Lynx: lynx, Permissions: PermissionsConfig{AllowControl: true}},
 		},
 		"invalid HTTP config": {
-			givenConfig: config.Config{Lynx: lynx},
+			givenConfig: Config{Lynx: lynx},
 			wantErr:     true,
 		},
 		"invalid Lynx config": {
-			givenConfig: config.Config{HTTP: http},
+			givenConfig: Config{HTTP: http},
 			wantErr:     true,
 		},
 		"valid with OAuth 2.0": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: oauth2},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: oauth2},
 		},
 		"OAuth 2.0 with a shared API key": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}, OAuth2: oauth2},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}, OAuth2: oauth2},
 			wantErr:     true,
 		},
 		"OAuth 2.0 with control enabled": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: oauth2,
-				Permissions: config.PermissionsConfig{AllowControl: true},
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: oauth2,
+				Permissions: PermissionsConfig{AllowControl: true},
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 without an API base": {
-			givenConfig: config.Config{HTTP: http, OAuth2: oauth2},
+			givenConfig: Config{HTTP: http, OAuth2: oauth2},
 			wantErr:     true,
 		},
 		"OAuth 2.0 without a resource": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase},
-				OAuth2: config.OAuth2Config{Enabled: true, AuthorizationServer: oauth2.AuthorizationServer},
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase},
+				OAuth2: OAuth2Config{Enabled: true, AuthorizationServer: oauth2.AuthorizationServer},
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 without an authorization server": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase},
-				OAuth2: config.OAuth2Config{Enabled: true, Resource: oauth2.Resource},
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase},
+				OAuth2: OAuth2Config{Enabled: true, Resource: oauth2.Resource},
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 with a single API scope": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read")},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read")},
 		},
 		"OAuth 2.0 without scopes": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes()},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes()},
 			wantErr:     true,
 		},
 		"OAuth 2.0 with only sign-in scopes": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("openid", "offline_access"),
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("openid", "offline_access"),
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 with an MQTT scope": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "mqtt:subscribe"),
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "mqtt:subscribe"),
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 with a space in a scope": {
-			givenConfig: config.Config{
-				HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("openid device:read"),
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("openid device:read"),
 			},
 			wantErr: true,
 		},
 		"OAuth 2.0 with an empty scope": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "")},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "")},
 			wantErr:     true,
 		},
 		"invalid nested MQTT config": {
-			givenConfig: config.Config{HTTP: http, Lynx: config.LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}},
+			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}},
 			wantErr:     true,
 		},
 	}
@@ -159,9 +157,9 @@ oauth2:
   authorization_server: "https://lynx.example.com"
 `), 0o600))
 
-	cfg, err := config.Load(path)
+	cfg, err := Load(path)
 	require.NoError(t, err)
-	require.Equal(t, config.DefaultOAuth2Scopes, cfg.OAuth2.Scopes)
+	require.Equal(t, defaultOAuth2Scopes, cfg.OAuth2.Scopes)
 	require.True(t, cfg.HTTP.Stateless, "sessions stay off unless http.stateless is false")
 }
 
@@ -186,7 +184,7 @@ oauth2:
   authorization_server: "https://lynx.example.com"
 `), 0o600))
 
-	cfg, err := config.Load(path)
+	cfg, err := Load(path)
 	require.NoError(t, err)
 	require.False(t, cfg.HTTP.Stateless)
 }
@@ -195,66 +193,66 @@ func TestHTTPConfig_Validate(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
-		givenChange func(*config.HTTPConfig)
+		givenChange func(*HTTPConfig)
 		wantErr     bool
 	}{
 		"valid config": {},
 		"empty listen address": {
-			givenChange: func(c *config.HTTPConfig) { c.Listen = "" },
+			givenChange: func(c *HTTPConfig) { c.Listen = "" },
 			wantErr:     true,
 		},
 		"zero read timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ReadTimeout = 0 },
+			givenChange: func(c *HTTPConfig) { c.ReadTimeout = 0 },
 			wantErr:     true,
 		},
 		"negative read timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ReadTimeout = -time.Second },
+			givenChange: func(c *HTTPConfig) { c.ReadTimeout = -time.Second },
 			wantErr:     true,
 		},
 		"zero read header timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ReadHeaderTimeout = 0 },
+			givenChange: func(c *HTTPConfig) { c.ReadHeaderTimeout = 0 },
 			wantErr:     true,
 		},
 		"negative read header timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ReadHeaderTimeout = -time.Second },
+			givenChange: func(c *HTTPConfig) { c.ReadHeaderTimeout = -time.Second },
 			wantErr:     true,
 		},
 		"zero write timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.WriteTimeout = 0 },
+			givenChange: func(c *HTTPConfig) { c.WriteTimeout = 0 },
 			wantErr:     true,
 		},
 		"negative write timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.WriteTimeout = -time.Second },
+			givenChange: func(c *HTTPConfig) { c.WriteTimeout = -time.Second },
 			wantErr:     true,
 		},
 		"write timeout below Lynx request timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.WriteTimeout = config.LynxRequestTimeout - time.Nanosecond },
+			givenChange: func(c *HTTPConfig) { c.WriteTimeout = LynxRequestTimeout - time.Nanosecond },
 			wantErr:     true,
 		},
 		"write timeout equals Lynx request timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.WriteTimeout = config.LynxRequestTimeout },
+			givenChange: func(c *HTTPConfig) { c.WriteTimeout = LynxRequestTimeout },
 		},
 		"zero idle timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.IdleTimeout = 0 },
+			givenChange: func(c *HTTPConfig) { c.IdleTimeout = 0 },
 			wantErr:     true,
 		},
 		"negative idle timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.IdleTimeout = -time.Second },
+			givenChange: func(c *HTTPConfig) { c.IdleTimeout = -time.Second },
 			wantErr:     true,
 		},
 		"zero shutdown timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ShutdownTimeout = 0 },
+			givenChange: func(c *HTTPConfig) { c.ShutdownTimeout = 0 },
 			wantErr:     true,
 		},
 		"negative shutdown timeout": {
-			givenChange: func(c *config.HTTPConfig) { c.ShutdownTimeout = -time.Second },
+			givenChange: func(c *HTTPConfig) { c.ShutdownTimeout = -time.Second },
 			wantErr:     true,
 		},
 		"positive timeout boundaries": {
-			givenChange: func(c *config.HTTPConfig) {
+			givenChange: func(c *HTTPConfig) {
 				c.ReadTimeout = time.Nanosecond
 				c.ReadHeaderTimeout = time.Nanosecond
-				c.WriteTimeout = config.LynxRequestTimeout
+				c.WriteTimeout = LynxRequestTimeout
 				c.IdleTimeout = time.Nanosecond
 				c.ShutdownTimeout = time.Nanosecond
 			},
@@ -265,7 +263,7 @@ func TestHTTPConfig_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			givenConfig := config.HTTPConfig{
+			givenConfig := HTTPConfig{
 				Listen:            ":8080",
 				ReadTimeout:       time.Second,
 				ReadHeaderTimeout: time.Second,
@@ -290,43 +288,43 @@ func TestHTTPConfig_Validate(t *testing.T) {
 func TestLynxConfig_Validate(t *testing.T) {
 	t.Parallel()
 
-	mqtt := config.MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"}
+	mqtt := MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"}
 	tests := map[string]struct {
-		givenConfig config.LynxConfig
+		givenConfig LynxConfig
 		wantErr     bool
 	}{
 		"HTTPS API": {
-			givenConfig: config.LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
 		},
 		"HTTP API with port and path": {
-			givenConfig: config.LynxConfig{APIBase: "http://localhost:8080/api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "http://localhost:8080/api", APIKey: "test-key", MQTT: mqtt},
 		},
 		"missing API key": {
-			givenConfig: config.LynxConfig{APIBase: "https://lynx.example.com", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"empty API base": {
-			givenConfig: config.LynxConfig{APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIKey: "test-key", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"malformed API URL": {
-			givenConfig: config.LynxConfig{APIBase: "https://lynx.example.com/%zz", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com/%zz", APIKey: "test-key", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"relative API path": {
-			givenConfig: config.LynxConfig{APIBase: "/api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "/api", APIKey: "test-key", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"API URL without host": {
-			givenConfig: config.LynxConfig{APIBase: "https:///api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https:///api", APIKey: "test-key", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"unsupported API scheme": {
-			givenConfig: config.LynxConfig{APIBase: "ftp://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "ftp://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
 			wantErr:     true,
 		},
 		"invalid MQTT config": {
-			givenConfig: config.LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key"},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key"},
 			wantErr:     true,
 		},
 	}
@@ -376,7 +374,7 @@ func TestMQTTConfig_Validate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			givenConfig := config.MQTTConfig{Broker: tt.givenBroker, ClientID: tt.givenClientID}
+			givenConfig := MQTTConfig{Broker: tt.givenBroker, ClientID: tt.givenClientID}
 			err := givenConfig.Validate()
 			if tt.wantErr {
 				require.Error(t, err)
