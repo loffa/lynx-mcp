@@ -67,15 +67,18 @@ func (s *Service) searchGlobalObjects(options lynx.SearchOptions) (*domain.Searc
 // only the installation's devices and functions, so that metadata values such as a location are
 // matched. All pages are fetched so that total, limit, and offset describe the filtered results.
 func (s *Service) searchInstallationQuery(installationID int64, options lynx.SearchOptions) (*domain.SearchObjectsResult, error) {
-	limit, offset := options.Limit, options.Offset
+	var (
+		offset  = options.Offset
+		limit   = options.Limit
+		entries = make([]lynx.SearchEntry, 0)
+	)
 
 	if len(options.Types) == 0 {
 		options.Types = []string{domain.ObjectTypeDevice, domain.ObjectTypeFunction}
 	}
 
-	options.Limit, options.Offset = maxListLimit, 0
-
-	entries := make([]lynx.SearchEntry, 0)
+	options.Limit = maxListLimit
+	options.Offset = 0
 
 	for {
 		result, err := s.V3Client.Search(&options)
@@ -95,8 +98,11 @@ func (s *Service) searchInstallationQuery(installationID int64, options lynx.Sea
 		}
 	}
 
-	total := len(entries)
-	start, end := pageBounds(total, limit, offset)
+	var (
+		total      = len(entries)
+		start, end = pageBounds(total, limit, offset)
+	)
+
 	entries = entries[start:end]
 
 	results, err := s.enrichSearchEntries(entries)
@@ -117,7 +123,7 @@ func (s *Service) searchInstallationQuery(installationID int64, options lynx.Sea
 
 // enrichSearchEntries adds model types and installations to Lynx search entries.
 func (s *Service) enrichSearchEntries(entries []lynx.SearchEntry) ([]domain.SearchObjectEntry, error) {
-	results := make([]domain.SearchObjectEntry, len(entries))
+	results := make([]domain.SearchObjectEntry, 0, len(entries))
 	installations := make(map[int64]*lynx.InstallationRow)
 
 	type modelKey struct {
@@ -127,7 +133,7 @@ func (s *Service) enrichSearchEntries(entries []lynx.SearchEntry) ([]domain.Sear
 
 	modelTypes := make(map[modelKey]map[int64]string)
 
-	for i, entry := range entries {
+	for _, entry := range entries {
 		installationID, err := getInstallationID(entry)
 		if err != nil {
 			return nil, err
@@ -165,11 +171,11 @@ func (s *Service) enrichSearchEntries(entries []lynx.SearchEntry) ([]domain.Sear
 		}
 
 		entry.Meta = emptyMetaIfNil(entry.Meta)
-		results[i] = domain.SearchObjectEntry{
+		results = append(results, domain.SearchObjectEntry{
 			SearchEntry:  entry,
 			ModelType:    modelType,
 			Installation: installation,
-		}
+		})
 	}
 
 	return results, nil

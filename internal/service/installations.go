@@ -17,7 +17,6 @@ func (s *Service) ListInstallations() (*domain.ListInstallationsResult, error) {
 	}
 
 	summaries := make([]domain.InstallationSummary, 0, len(installations))
-
 	for _, installation := range installations {
 		if installation == nil {
 			continue
