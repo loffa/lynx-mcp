@@ -31,13 +31,13 @@ type OAuth2Config struct {
 	// AuthorizationServer is the issuer URL of the Lynx OAuth 2.0 authorization server.
 	AuthorizationServer string `mapstructure:"authorization_server"`
 	// Scopes are the scopes that clients should request from Lynx. Load uses
-	// DefaultOAuth2Scopes when the setting is missing.
+	// defaultOAuth2Scopes when the setting is missing.
 	Scopes []string `mapstructure:"scopes"`
 }
 
-// DefaultOAuth2Scopes cover the read-only tools: openid and offline_access for sign-in
+// defaultOAuth2Scopes cover the read-only tools: openid and offline_access for sign-in
 // and refresh, and the Lynx API scopes that the tools' REST calls need.
-var DefaultOAuth2Scopes = []string{
+var defaultOAuth2Scopes = []string{
 	"openid",
 	"offline_access",
 	"installation:read",
@@ -84,31 +84,31 @@ func (c *Config) Validate() error {
 		return fmt.Errorf("http config invalid: %w", err)
 	}
 
-	if !c.OAuth2.Enabled {
-		if err := c.Lynx.Validate(); err != nil {
+	if c.OAuth2.Enabled {
+		if err := c.OAuth2.Validate(); err != nil {
+			return fmt.Errorf("oauth2 config invalid: %w", err)
+		}
+
+		if err := validateHTTPURL("api_base", c.Lynx.APIBase); err != nil {
 			return fmt.Errorf("lynx config invalid: %w", err)
+		}
+
+		// Every client authenticates with its own token. A configured key would go
+		// unused, so it most likely means the configuration is mixed up.
+		if c.Lynx.APIKey != "" {
+			return fmt.Errorf("lynx config invalid: api_key must be empty when oauth2 is enabled")
+		}
+
+		// Control publishes over MQTT, which still uses one shared connection.
+		if c.Permissions.AllowControl {
+			return fmt.Errorf("permissions.allow_control is not supported when oauth2 is enabled")
 		}
 
 		return nil
 	}
 
-	if err := c.OAuth2.Validate(); err != nil {
-		return fmt.Errorf("oauth2 config invalid: %w", err)
-	}
-
-	if err := validateHTTPURL("api_base", c.Lynx.APIBase); err != nil {
+	if err := c.Lynx.Validate(); err != nil {
 		return fmt.Errorf("lynx config invalid: %w", err)
-	}
-
-	// Every client authenticates with its own token. A configured key would go
-	// unused, so it most likely means the configuration is mixed up.
-	if c.Lynx.APIKey != "" {
-		return fmt.Errorf("lynx config invalid: api_key must be empty when oauth2 is enabled")
-	}
-
-	// Control publishes over MQTT, which still uses one shared connection.
-	if c.Permissions.AllowControl {
-		return fmt.Errorf("permissions.allow_control is not supported when oauth2 is enabled")
 	}
 
 	return nil
@@ -238,6 +238,18 @@ func (c *HTTPConfig) Validate() error {
 	return nil
 }
 
+// Default returns the full Config with defaults set.
+func Default() *Config {
+	return &Config{
+		HTTP: HTTPConfig{
+			Stateless: true,
+		},
+		OAuth2: OAuth2Config{
+			Scopes: defaultOAuth2Scopes,
+		},
+	}
+}
+
 // Load reads and validates a configuration file. An empty path uses the default search locations.
 func Load(filePath string) (*Config, error) {
 	v := viper.New()
@@ -257,11 +269,8 @@ func Load(filePath string) (*Config, error) {
 
 	slog.Info("Using config file", "file", v.ConfigFileUsed())
 
-	v.SetDefault("oauth2.scopes", DefaultOAuth2Scopes)
-	v.SetDefault("http.stateless", true)
-
-	var cfg Config
-	if err := v.Unmarshal(&cfg); err != nil {
+	cfg := Default()
+	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("could not unmarshal config: %w", err)
 	}
 
@@ -269,5 +278,5 @@ func Load(filePath string) (*Config, error) {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
 
-	return &cfg, nil
+	return cfg, nil
 }
