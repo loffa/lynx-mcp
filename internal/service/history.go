@@ -90,7 +90,7 @@ func (functions functionTopicList) historyResult(log *lynx.V3Log) *domain.Histor
 		// The first function using the topic decides formatting; a topic without one is a plain number.
 		formatted := strconv.FormatFloat(entry.Value, 'f', -1, 64)
 		if matches := byTopic[entry.Topic]; len(matches) > 0 {
-			formatted = formatValue(matches[0].function, matches[0].topicKey, entry.Value)
+			formatted = matches[0].function.FormatValue(entry.Value, matches[0].topicKey)
 		}
 
 		result.Series[index].Entries = append(result.Series[index].Entries, domain.HistoryEntry{

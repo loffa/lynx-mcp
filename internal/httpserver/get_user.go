@@ -15,7 +15,7 @@ func newGetUserTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[getUserInp
 	return &mcp.Tool{
 		Name:        "iot_get_user",
 		Title:       "Get an IoT Open Lynx user",
-		Description: "Get a Lynx user by its known ID, for example an ID from an installation's users list. Returns name, email, mobile, address, role, organization IDs, and metadata. Users outside the caller's organization tree, or any other user when the caller lacks permission to list users, are reported as not found.",
+		Description: "Get a Lynx user by its known ID, for example an ID from an installation's users list. Returns name, email, mobile, address, role, organization IDs, and metadata. Users outside the caller's organization tree, or if the caller lacks permission for the user, or where the permission to list users is lacking, are reported as not found.",
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"required":             []string{"id"},

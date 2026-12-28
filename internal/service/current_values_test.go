@@ -57,9 +57,9 @@ func TestService_GetCurrentValues(t *testing.T) {
 			givenFunctions: lynx.FunctionList{first, second},
 			givenStatus:    lynx.Status{status, {Topic: "unrelated", Value: 99}},
 			wantResult: &domain.CurrentValuesResult{Functions: []domain.CurrentValueResult{
-				{Function: second, Topics: []domain.CurrentValueTopic{reported("21.5")}},
+				{Function: second, Topics: []domain.CurrentValueTopic{reported("21.500000")}},
 				{Function: first, Topics: []domain.CurrentValueTopic{
-					reported("21.5 °C"),
+					reported("21.500000°C"),
 					{Key: "write", Topic: "setpoint"},
 				}},
 			}},

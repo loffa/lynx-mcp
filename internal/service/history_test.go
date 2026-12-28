@@ -44,7 +44,7 @@ func TestService_GetHistory(t *testing.T) {
 			{FunctionSummary: domain.FunctionSummary{ID: 1, Name: "Temperature"}, Key: "read"},
 			{FunctionSummary: domain.FunctionSummary{ID: 1, Name: "Temperature"}, Key: "write"},
 		},
-		Entries: []domain.HistoryEntry{{Time: formatTimestamp(1_700_000_000), Value: 21.5, Formatted: "21.5 °C"}},
+		Entries: []domain.HistoryEntry{{Time: formatTimestamp(1_700_000_000), Value: 21.5, Formatted: "21.500000°C"}},
 	}}}
 	filteredOptions.TopicFilter = []string{"sensor/humidity", "sensor/temperature"}
 
@@ -224,7 +224,7 @@ func TestFunctionTopicList_HistoryResult(t *testing.T) {
 		{
 			Topic:     "a/temp",
 			Functions: []domain.HistoryFunction{{FunctionSummary: domain.FunctionSummary{ID: 3, Name: "Temp", ModelType: "temp"}, Key: "read"}},
-			Entries:   []domain.HistoryEntry{{Time: "2023-11-14T22:15:00Z", Value: 21.5, Formatted: "21.5 °C"}},
+			Entries:   []domain.HistoryEntry{{Time: "2023-11-14T22:15:00Z", Value: 21.5, Formatted: "21.500000°C"}},
 		},
 		{
 			Topic:     "b/switch",

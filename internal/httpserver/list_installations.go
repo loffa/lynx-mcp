@@ -14,7 +14,7 @@ func newListInstallationsTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[
 	return &mcp.Tool{
 		Name:        "iot_list_installations",
 		Title:       "List IoT Open Lynx installations",
-		Description: "List all installations (sites, such as homes or buildings) you can access, with id and name. Takes no arguments. Start here to get an installation_id for the other tools.",
+		Description: "List all installations (sites, such as homes, buildings or other logical groupings) you can access, with id and name. Takes no arguments. Start here to get an installation_id for the other tools.",
 		InputSchema: map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,

@@ -61,7 +61,7 @@ func (f functionTopics) currentValueResult(statuses map[string]*lynx.LogEntry, n
 		}
 
 		age := max(int64(now.Sub(status.Time()).Seconds()), 0)
-		result.Topics[i].Formatted = formatValue(f.function, key, status.Value)
+		result.Topics[i].Formatted = f.function.FormatValue(status.Value, key)
 		result.Topics[i].Time = formatTimestamp(status.Timestamp)
 		result.Topics[i].AgeSeconds = &age
 	}
