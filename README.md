@@ -10,11 +10,13 @@ for queries and MQTT for control commands.
 ## Requirements
 
 - Go 1.27.2 or newer, as specified in [go.mod](go.mod).
-- A Lynx API key with access to the installations you want to use.
-- Network access to your Lynx API and MQTT broker.
+- Network access to your Lynx API.
+- In API-key mode, a Lynx API key and network access to the MQTT broker.
+- In OAuth 2.0 mode, a compatible Lynx authorization server and a registered MCP client.
 - An MCP client that supports Streamable HTTP.
 
-The MQTT connection is required at startup, even when control is disabled.
+In API-key mode, the MQTT connection is required at startup, even when control is
+disabled. OAuth 2.0 mode does not use MQTT.
 
 ## Quick start
 
@@ -51,7 +53,7 @@ graceful shutdown.
 ### Running with Docker
 
 The [Dockerfile](Dockerfile) builds a static binary into a distroless image that runs
-as a non-root user (UID 65532). [compose.yaml](compose.yaml) runs it with
+as a non-root user (UID 65532). [docker-compose.yaml](docker-compose.yaml) runs it with
 `./lynx-mcp.yaml` mounted read-only at `/etc/iot-open/lynx-mcp.yaml`.
 
 In `lynx-mcp.yaml`, set `http.listen` to `":8080"`. An address such as
@@ -82,7 +84,9 @@ docker run --rm -p 127.0.0.1:8080:8080 \
 [config.example.yaml](config.example.yaml) contains a complete starting configuration:
 
 These are example values, not automatically applied defaults. The server validates
-the configuration before connecting to Lynx.
+the configuration before connecting to Lynx. The example explicitly lists OAuth
+scopes; remove or edit that list if you want to use different scopes or the
+application defaults.
 
 | Setting | Purpose |
 | --- | --- |
@@ -126,8 +130,8 @@ Add a server connection in your MCP client with these settings:
 | URL | `http://127.0.0.1:8080/mcp` |
 
 Use the server's reachable address when connecting from another machine. The client
-connects to an already running server; Lynx credentials belong in the server's YAML
-configuration.
+connects to an already running server. In API-key mode, the Lynx key belongs in the
+server's YAML configuration. In OAuth 2.0 mode, the client signs in with Lynx.
 
 After connecting, the client can discover the tools and their input schemas. For
 example, ask it to find temperature functions, retrieve their latest values, or
@@ -137,7 +141,7 @@ inspect the schedules in an installation.
 
 | Tool | Purpose | Main inputs |
 | --- | --- | --- |
-| `iot_list_installations` | List the installations the API key can access, with ID, name, time zone, and organization. | None. |
+| `iot_list_installations` | List the installations the caller can access, with ID, name, time zone, and organization. | None. |
 | `iot_search_objects` | Search accessible installations, devices, and functions, or list devices and functions in one installation. | `query` or `installation_id`; optional `types`, `metadata`, `limit`, `offset`. |
 | `iot_get_object` | Retrieve an object with its full installation and optional related objects. | `type`, `id`; `installation_id` required for devices and functions; optional `include_related`. |
 | `iot_get_current_values` | Retrieve the latest known values for all configured topics on selected functions. | `installation_id`, nonempty `function_ids`. |
@@ -145,7 +149,7 @@ inspect the schedules in an installation.
 | `iot_list_schedules` | Inspect schedule definitions and functions sharing their target topics. | `installation_id`; optional `function_ids`, `topics`, `active`, `executor`, `limit`, `offset`. |
 | `iot_list_automations` | Inspect configured EdgeApp instances, saved configuration, and app details. | `installation_id`; optional `instance_id`, `app_id`, `include_config_options`, `limit`, `offset`. |
 | `iot_control_function` | Submit numeric values to a function's configured writable MQTT topics. | `installation_id`, `function_id`, `writes`; requires control permission. |
-| `iot_get_user` | Retrieve a user by ID, for example from an installation's `users` list. | `id`; other users require the API key to have user list permission. |
+| `iot_get_user` | Retrieve a user by ID, for example from an installation's `users` list. | `id`; other users require the caller to have user list permission. |
 
 Tool names use underscores, such as `iot_search_objects`, because local model
 runtimes and OpenAI-compatible APIs reject dots in tool names. Earlier versions used
@@ -226,16 +230,19 @@ Current values are the latest known reports. Besides the raw `status`, each repo
 topic has `formatted`, `time`, and `age_seconds`; a configured topic with no reported
 value has `status: null` and none of these fields.
 
-`formatted` follows the function metadata: `format_<topic>` (for example
-`format_read`), then `format`, then the value with `unit`, then a matching `state_*`
-name or its `text_*` label, and finally the plain number. A format string that does
-not fit the value falls back to the plain number, with `unit` if set. `time` is
-RFC 3339 in UTC.
+`formatted` uses the Lynx library's function metadata rules: `format_<topic>` (for
+example `format_read`), then `format`, then the value with `unit`, then a matching
+`state_*` name or its `text_*` label, and finally the number. Without a format
+string, numeric values use six decimal places and a unit is appended directly,
+for example `21.500000°C`. Invalid format strings may produce formatting errors in
+the output. `time` is RFC 3339 in UTC.
 
 History groups entries into `series`, one per topic, and lists the functions
 configured with each topic and the key they use it with, such as `read`. Each entry has
-`time` (RFC 3339, UTC), `value`, and `formatted`, which follows the same rules as for
-current values. History defaults to the last 24 hours and the 500 newest entries. Omit `function_ids`
+`time` (RFC 3339, UTC), `value`, and `formatted`. The first function matching a
+topic determines its formatting; when no function matches, the value is rendered as
+a plain number without unnecessary trailing zeroes. History defaults to the last 24
+hours and the 500 newest entries. Omit `function_ids`
 or pass an empty list to retrieve all installation topics. History supports a limit
 of up to 10,000 entries and RFC 3339 timestamps for `from` and `to`.
 
@@ -383,8 +390,9 @@ golangci-lint run
 Linting requires `golangci-lint` v2. If you change the Lynx client interfaces,
 regenerate the test mocks with `go generate ./internal/service`.
 
-- **Startup fails:** Check the configuration path, API key, broker URL, and network
-  access. MQTT must connect before the HTTP server starts.
+- **Startup fails:** Check the configuration path and network access. In API-key
+  mode, also check the API key and broker URL; MQTT must connect before the HTTP
+  server starts. In OAuth 2.0 mode, check the resource and authorization server URLs.
 - **Client cannot connect:** Check the listening address, port, and `/mcp` path,
   and use Streamable HTTP in the client.
 - **Control is rejected:** Check `permissions.allow_control` and the function's

@@ -41,7 +41,7 @@ Descriptive metadata, such as a room or location, is often set on the device and
 Searching: a query matches anywhere in names and metadata values; add '*' yourself only for other patterns, such as bed* for a prefix. Omit installation_id to search all accessible installations at once. Use the metadata filter only when you already know the key.
 
 Reading and controlling:
-- If you found a device, get its functions with iot_get_object (type function).
+- If you found a device, get its functions with iot_get_object (type device).
 - iot_get_history returns older values, grouped in one series per topic.
 - formatted in history and status includes the unit or the state name, such as on or off. time is in UTC, and age_seconds tells how old the latest value is.
 - Read a function with iot_get_object to see all its metadata before calling iot_control_function.`
