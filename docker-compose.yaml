@@ -1,0 +1,21 @@
+# Runs lynx-mcp with the config in ./lynx-mcp.yaml (see config.example.yaml).
+# The config must set http.listen to ":8080". Start with: docker compose up -d --build
+services:
+  lynx-mcp:
+    build: .
+    image: lynx-mcp:local
+    restart: unless-stopped
+    # Only reachable from this host. Put a TLS reverse proxy in front for public use,
+    # or change to "8080:8080" to listen on all interfaces.
+    ports:
+      - "127.0.0.1:${LYNX_MCP_PORT:-8080}:8080"
+    volumes:
+      # Must be readable by the container user (UID 65532).
+      - ./lynx-mcp.yaml:/etc/iot-open/lynx-mcp.yaml:ro
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Longer than http.shutdown_timeout, so open requests can finish.
+    stop_grace_period: 20s
