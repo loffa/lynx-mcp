@@ -18,7 +18,7 @@ type listAutomationsInput struct {
 	Offset               int   `json:"offset,omitempty"`
 }
 
-func (s *Server) newListAutomationsTool() (*mcp.Tool, mcp.ToolHandlerFor[listAutomationsInput, domain.ListAutomationsResult]) {
+func newListAutomationsTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[listAutomationsInput, domain.ListAutomationsResult]) {
 	return &mcp.Tool{
 		Name:        "iot_list_automations",
 		Title:       "List IoT Open Lynx automations",

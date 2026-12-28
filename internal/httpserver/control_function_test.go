@@ -13,7 +13,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_NewControlFunctionTool(t *testing.T) {
+func TestNewControlFunctionTool(t *testing.T) {
 	t.Parallel()
 
 	input := controlFunctionInput{InstallationID: 42, FunctionID: 7, Writes: []domain.ControlWrite{{TopicKey: "topic_write", Value: 1}}}
@@ -57,8 +57,8 @@ func TestServer_NewControlFunctionTool(t *testing.T) {
 				assert.Equal(t, input.Writes, writes)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			tool, handler := s.newControlFunctionTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newControlFunctionTool(s)
 
 			gotResult, gotOutput, err := handler(ctx, nil, input)
 			if tt.wantErr {

@@ -16,6 +16,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"lynx-mcp/internal/config"
 	"lynx-mcp/internal/domain"
 	"lynx-mcp/internal/oauth"
 )
@@ -32,21 +33,85 @@ func fakeVerifier(users map[string]string) auth.TokenVerifier {
 	}
 }
 
-func newOAuth2Server(serviceForToken func(string) mcpService) *Server {
-	return &Server{
+func newOAuth2Server(serviceForToken func(string) mcpService) *OAuth2Server {
+	return &OAuth2Server{
 		ServiceForToken: serviceForToken,
-		OAuth2: &OAuth2{
-			Verifier: fakeVerifier(map[string]string{"token-a": "1", "token-b": "2"}),
-			Metadata: &oauthex.ProtectedResourceMetadata{
-				Resource:             "https://mcp.example.com/mcp",
-				AuthorizationServers: []string{"https://lynx.example.com"},
-				ScopesSupported:      []string{"openid", "device:read"},
-			},
+		Verifier:        fakeVerifier(map[string]string{"token-a": "1", "token-b": "2"}),
+		Metadata: &oauthex.ProtectedResourceMetadata{
+			Resource:             "https://mcp.example.com/mcp",
+			AuthorizationServers: []string{"https://lynx.example.com"},
+			ScopesSupported:      []string{"openid", "device:read"},
 		},
 	}
 }
 
-func TestServer_OAuth2Routes(t *testing.T) {
+func TestNewOauth2Server(t *testing.T) {
+	t.Parallel()
+
+	type lynxRequest struct{ path, authorization string }
+	requests := make(chan lynxRequest, 4)
+	lynxServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- lynxRequest{r.URL.Path, r.Header.Get("Authorization")}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v2/oauth2/userinfo":
+			_, _ = w.Write([]byte(`{"sub":"user-1"}`))
+		case "/api/v2/installationinfo":
+			_, _ = w.Write([]byte(`[]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(lynxServer.Close)
+
+	cfg := &config.Config{
+		HTTP: config.HTTPConfig{Stateless: true},
+		Lynx: config.LynxConfig{APIBase: lynxServer.URL + "/"},
+		OAuth2: config.OAuth2Config{
+			Resource:            "https://mcp.example.com/mcp",
+			AuthorizationServer: "https://lynx.example.com",
+			Scopes:              []string{"openid", "installation:read"},
+		},
+	}
+	s, ok := NewOauth2Server(cfg, lynxServer.Client()).(*OAuth2Server)
+	require.True(t, ok)
+	handler := s.routes()
+
+	metadataResponse := httptest.NewRecorder()
+	handler.ServeHTTP(metadataResponse, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/.well-known/oauth-protected-resource/mcp", nil))
+	require.Equal(t, http.StatusOK, metadataResponse.Code)
+	var metadata oauthex.ProtectedResourceMetadata
+	require.NoError(t, json.Unmarshal(metadataResponse.Body.Bytes(), &metadata))
+	assert.Equal(t, cfg.OAuth2.Resource, metadata.Resource)
+	assert.Equal(t, []string{cfg.OAuth2.AuthorizationServer}, metadata.AuthorizationServers)
+	assert.Equal(t, cfg.OAuth2.Scopes, metadata.ScopesSupported)
+
+	for _, token := range []string{"token-a", "token-b"} {
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"iot_list_installations","arguments":{}}}`
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/mcp", strings.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Accept", "application/json, text/event-stream")
+		request.Header.Set("Authorization", "Bearer "+token)
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.Empty(t, response.Header().Get("Mcp-Session-Id"))
+		var rpcResponse struct {
+			Result struct {
+				IsError bool `json:"isError"`
+			} `json:"result"`
+			Error json.RawMessage `json:"error"`
+		}
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &rpcResponse))
+		assert.Empty(t, rpcResponse.Error, response.Body.String())
+		assert.False(t, rpcResponse.Result.IsError, response.Body.String())
+		require.Len(t, requests, 2, response.Body.String())
+		assert.Equal(t, lynxRequest{"/api/v2/oauth2/userinfo", "Bearer " + token}, <-requests)
+		assert.Equal(t, lynxRequest{"/api/v2/installationinfo", "Bearer " + token}, <-requests)
+	}
+}
+
+func TestOAuth2Server_Routes(t *testing.T) {
 	t.Parallel()
 
 	initialize := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}`
@@ -100,7 +165,7 @@ func TestServer_OAuth2Routes(t *testing.T) {
 	}
 }
 
-func TestServer_OAuth2ToolsUseCallerToken(t *testing.T) {
+func TestOAuth2Server_ToolsUseCallerToken(t *testing.T) {
 	t.Parallel()
 
 	tokens := make(chan string, 1)
@@ -132,9 +197,9 @@ func TestServer_OAuth2ToolsUseCallerToken(t *testing.T) {
 	assert.Equal(t, "token-b", <-tokens)
 }
 
-// TestServer_OAuth2Stateless sends requests the way a client without sessions does:
+// TestOAuth2Server_Stateless sends requests the way a client without sessions does:
 // each POST on its own, with no initialize first and no Mcp-Session-Id.
-func TestServer_OAuth2Stateless(t *testing.T) {
+func TestOAuth2Server_Stateless(t *testing.T) {
 	t.Parallel()
 
 	listTools := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
@@ -201,7 +266,7 @@ func TestServer_OAuth2Stateless(t *testing.T) {
 	}
 }
 
-func TestServer_ServiceRequiresVerifiedToken(t *testing.T) {
+func TestOAuth2Server_ServiceRequiresVerifiedToken(t *testing.T) {
 	t.Parallel()
 
 	s := newOAuth2Server(func(string) mcpService { return &mcpServiceMock{} })

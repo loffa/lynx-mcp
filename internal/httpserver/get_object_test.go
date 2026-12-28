@@ -11,7 +11,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_NewGetObjectTool(t *testing.T) {
+func TestNewGetObjectTool(t *testing.T) {
 	t.Parallel()
 
 	includeRelated, excludeRelated := true, false
@@ -76,8 +76,8 @@ func TestServer_NewGetObjectTool(t *testing.T) {
 					return tt.givenResult, tt.givenErr
 				},
 			}
-			s := &Server{Service: service}
-			tool, handler := s.newGetObjectTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newGetObjectTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {

@@ -28,7 +28,7 @@ func (i searchObjectsInput) searchOptions() lynx.SearchOptions {
 	}
 }
 
-func (s *Server) newSearchObjectsTool() (*mcp.Tool, mcp.ToolHandlerFor[searchObjectsInput, domain.SearchObjectsResult]) {
+func newSearchObjectsTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[searchObjectsInput, domain.SearchObjectsResult]) {
 	return &mcp.Tool{
 		Name:        "iot_search_objects",
 		Title:       "Search IoT Open Lynx objects",

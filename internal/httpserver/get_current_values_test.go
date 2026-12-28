@@ -11,7 +11,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_NewGetCurrentValuesTool(t *testing.T) {
+func TestNewGetCurrentValuesTool(t *testing.T) {
 	t.Parallel()
 
 	output := &domain.CurrentValuesResult{Functions: []domain.CurrentValueResult{
@@ -44,8 +44,8 @@ func TestServer_NewGetCurrentValuesTool(t *testing.T) {
 				assert.Equal(t, tt.givenInput.FunctionIDs, functionIDs)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			tool, handler := s.newGetCurrentValuesTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newGetCurrentValuesTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {

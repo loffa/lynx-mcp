@@ -15,8 +15,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 )
 
-// DefaultCacheTTL is how long a verified token is trusted before Lynx is asked again.
-const DefaultCacheTTL = time.Minute
+// defaultCacheTTL is how long a verified token is trusted before Lynx is asked again.
+const defaultCacheTTL = time.Minute
 
 // tokenKey is the TokenInfo.Extra key that holds the verified access token.
 const tokenKey = "lynx_access_token"
@@ -28,7 +28,7 @@ type Verifier struct {
 	// UserInfoURL is the Lynx userinfo endpoint, such as https://lynx.example.com/api/v2/oauth2/userinfo.
 	UserInfoURL string
 	HTTPClient  *http.Client
-	// CacheTTL limits how often the same token is verified; zero uses DefaultCacheTTL.
+	// CacheTTL limits how often the same token is verified; zero uses defaultCacheTTL.
 	CacheTTL time.Duration
 	// Clock returns the current time; nil uses time.Now.
 	Clock func() time.Time
@@ -141,7 +141,7 @@ func (v *Verifier) cached(key [sha256.Size]byte, now time.Time) (string, bool) {
 func (v *Verifier) store(key [sha256.Size]byte, userID string, now time.Time) {
 	ttl := v.CacheTTL
 	if ttl <= 0 {
-		ttl = DefaultCacheTTL
+		ttl = defaultCacheTTL
 	}
 
 	v.mu.Lock()

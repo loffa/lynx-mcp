@@ -15,7 +15,7 @@ type getObjectInput struct {
 	IncludeRelated *bool  `json:"include_related,omitempty"`
 }
 
-func (s *Server) newGetObjectTool() (*mcp.Tool, mcp.ToolHandlerFor[getObjectInput, domain.GetObjectResult]) {
+func newGetObjectTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[getObjectInput, domain.GetObjectResult]) {
 	return &mcp.Tool{
 		Name:        "iot_get_object",
 		Title:       "Get an IoT Open Lynx object",

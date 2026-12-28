@@ -14,7 +14,7 @@ type controlFunctionInput struct {
 	Writes         []domain.ControlWrite `json:"writes"`
 }
 
-func (s *Server) newControlFunctionTool() (*mcp.Tool, mcp.ToolHandlerFor[controlFunctionInput, domain.ControlFunctionResult]) {
+func newControlFunctionTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[controlFunctionInput, domain.ControlFunctionResult]) {
 	destructive := true
 
 	return &mcp.Tool{

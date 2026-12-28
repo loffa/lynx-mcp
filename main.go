@@ -8,16 +8,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	"github.com/IoTOpen/go-lynx"
-	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/spf13/viper"
 
 	"lynx-mcp/internal/config"
 	"lynx-mcp/internal/httpserver"
-	"lynx-mcp/internal/oauth"
 	"lynx-mcp/internal/service"
 )
 
@@ -49,8 +46,14 @@ func run(configPath string) error {
 
 	var server httpserver.Server
 
+	if !cfg.HTTP.Stateless {
+		slog.Info("MCP sessions enabled; ChatGPT needs http.stateless: true")
+	}
+
 	if cfg.OAuth2.Enabled {
-		server = oauth2Server(cfg, httpClient)
+		slog.Info("OAuth 2.0 enabled", "resource", cfg.OAuth2.Resource, "authorization_server", cfg.OAuth2.AuthorizationServer)
+
+		server = httpserver.NewOauth2Server(cfg, httpClient)
 	} else {
 		lynxClient := lynx.NewClient(&lynx.Options{
 			Authenticator: lynx.AuthAPIKey{Key: cfg.Lynx.APIKey},
@@ -65,17 +68,14 @@ func run(configPath string) error {
 			return fmt.Errorf("connect to Lynx MQTT: %w", err)
 		}
 
-		server.Service = &service.Service{
+		svc := &service.Service{
 			V3Client:    lynxClient.V3(),
 			V2Client:    lynxClient,
 			MQTTClient:  lynxClient,
 			Permissions: cfg.Permissions,
 		}
-	}
 
-	server.Stateless = cfg.HTTP.Stateless
-	if !server.Stateless {
-		slog.Info("MCP sessions enabled; ChatGPT needs http.stateless: true")
+		server = httpserver.NewPlainServer(svc, cfg.HTTP.Stateless)
 	}
 
 	serverErr := make(chan error, 1)
@@ -98,42 +98,4 @@ func mqttConfig(cfg config.MQTTConfig) *viper.Viper {
 	v.Set("connection_log", true)
 
 	return v
-}
-
-// oauth2Server creates a server where every MCP client calls Lynx with its own
-// access token. MQTT is not used, since control is not allowed in this mode.
-func oauth2Server(cfg *config.Config, httpClient *http.Client) httpserver.Server {
-	apiBase := strings.TrimSuffix(cfg.Lynx.APIBase, "/")
-	verifier := &oauth.Verifier{
-		UserInfoURL: apiBase + "/api/v2/oauth2/userinfo",
-		HTTPClient:  httpClient,
-	}
-
-	slog.Info("OAuth 2.0 enabled", "resource", cfg.OAuth2.Resource, "authorization_server", cfg.OAuth2.AuthorizationServer)
-
-	return httpserver.Server{
-		ServiceForToken: func(token string) httpserver.Service {
-			client := lynx.NewClient(&lynx.Options{
-				Authenticator: lynx.AuthBearer{Token: token},
-				APIBase:       cfg.Lynx.APIBase,
-				HTTPClient:    httpClient,
-			})
-
-			return &service.Service{
-				V3Client:    client.V3(),
-				V2Client:    client,
-				Permissions: cfg.Permissions,
-			}
-		},
-		OAuth2: &httpserver.OAuth2{
-			Verifier: verifier.Verify,
-			Metadata: &oauthex.ProtectedResourceMetadata{
-				Resource:               cfg.OAuth2.Resource,
-				AuthorizationServers:   []string{cfg.OAuth2.AuthorizationServer},
-				ScopesSupported:        cfg.OAuth2.Scopes,
-				BearerMethodsSupported: []string{"header"},
-				ResourceName:           "IoT Open Lynx",
-			},
-		},
-	}
 }

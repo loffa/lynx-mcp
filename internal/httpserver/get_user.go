@@ -11,7 +11,7 @@ type getUserInput struct {
 	ID int64 `json:"id"`
 }
 
-func (s *Server) newGetUserTool() (*mcp.Tool, mcp.ToolHandlerFor[getUserInput, lynx.User]) {
+func newGetUserTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[getUserInput, lynx.User]) {
 	return &mcp.Tool{
 		Name:        "iot_get_user",
 		Title:       "Get an IoT Open Lynx user",

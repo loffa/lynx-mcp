@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestServer_NewGetUserTool(t *testing.T) {
+func TestNewGetUserTool(t *testing.T) {
 	t.Parallel()
 
 	user := &lynx.User{ID: 48, FirstName: "Test", Organizations: []int64{7}, Meta: lynx.Meta{"k": "v"}, ProtectedMeta: lynx.Meta{}}
@@ -43,8 +43,8 @@ func TestServer_NewGetUserTool(t *testing.T) {
 					return tt.givenResult, tt.givenErr
 				},
 			}
-			s := &Server{Service: service}
-			tool, handler := s.newGetUserTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newGetUserTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {

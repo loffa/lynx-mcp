@@ -9,9 +9,6 @@ import (
 	"lynx-mcp/internal/service"
 )
 
-// Service is the Lynx service that the MCP tools call.
-type Service = mcpService
-
 //go:generate go tool moq -out service_mock_test.go . mcpService
 type mcpService interface {
 	ListInstallations() (*domain.ListInstallationsResult, error)

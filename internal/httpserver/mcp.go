@@ -47,43 +47,43 @@ Reading and controlling:
 // version is set at build time with -ldflags "-X lynx-mcp/internal/httpserver.version=...".
 var version = "dev"
 
-func (s *Server) mcpHandler() http.Handler {
+func mcpHandlers(s serviceProvider, stateless bool) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    "lynx-mcp",
 		Version: version,
 	}, &mcp.ServerOptions{Instructions: instructions})
 
-	listInstallationsTool, listInstallationsHandler := s.newListInstallationsTool()
+	listInstallationsTool, listInstallationsHandler := newListInstallationsTool(s)
 	mcp.AddTool(server, listInstallationsTool, listInstallationsHandler)
 
-	searchObjectsTool, searchObjectsHandler := s.newSearchObjectsTool()
+	searchObjectsTool, searchObjectsHandler := newSearchObjectsTool(s)
 	mcp.AddTool(server, searchObjectsTool, searchObjectsHandler)
 
-	getObjectTool, getObjectHandler := s.newGetObjectTool()
+	getObjectTool, getObjectHandler := newGetObjectTool(s)
 	mcp.AddTool(server, getObjectTool, getObjectHandler)
 
-	listSchedulesTool, listSchedulesHandler := s.newListSchedulesTool()
+	listSchedulesTool, listSchedulesHandler := newListSchedulesTool(s)
 	mcp.AddTool(server, listSchedulesTool, listSchedulesHandler)
 
-	listAutomationsTool, listAutomationsHandler := s.newListAutomationsTool()
+	listAutomationsTool, listAutomationsHandler := newListAutomationsTool(s)
 	mcp.AddTool(server, listAutomationsTool, listAutomationsHandler)
 
-	controlFunctionTool, controlFunctionHandler := s.newControlFunctionTool()
+	controlFunctionTool, controlFunctionHandler := newControlFunctionTool(s)
 	mcp.AddTool(server, controlFunctionTool, controlFunctionHandler)
 
-	getHistoryTool, getHistoryHandler := s.newGetHistoryTool()
+	getHistoryTool, getHistoryHandler := newGetHistoryTool(s)
 	mcp.AddTool(server, getHistoryTool, getHistoryHandler)
 
-	getCurrentValuesTool, getCurrentValuesHandler := s.newGetCurrentValuesTool()
+	getCurrentValuesTool, getCurrentValuesHandler := newGetCurrentValuesTool(s)
 	mcp.AddTool(server, getCurrentValuesTool, getCurrentValuesHandler)
 
-	getUserTool, getUserHandler := s.newGetUserTool()
+	getUserTool, getUserHandler := newGetUserTool(s)
 	mcp.AddTool(server, getUserTool, getUserHandler)
 
 	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server {
 		return server
 	}, &mcp.StreamableHTTPOptions{
 		JSONResponse: true,
-		Stateless:    s.Stateless,
+		Stateless:    stateless,
 	})
 }

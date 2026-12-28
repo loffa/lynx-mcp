@@ -92,7 +92,7 @@ func isAggregationMethod(method string) bool {
 	return false
 }
 
-func (s *Server) newGetHistoryTool() (*mcp.Tool, mcp.ToolHandlerFor[getHistoryInput, domain.HistoryResult]) {
+func newGetHistoryTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[getHistoryInput, domain.HistoryResult]) {
 	return &mcp.Tool{
 		Name:        "iot_get_history",
 		Title:       "Get function value history",

@@ -13,7 +13,7 @@ type getCurrentValuesInput struct {
 	FunctionIDs    []int64 `json:"function_ids" jsonschema:"Lynx function IDs whose current topic values to retrieve."`
 }
 
-func (s *Server) newGetCurrentValuesTool() (*mcp.Tool, mcp.ToolHandlerFor[getCurrentValuesInput, domain.CurrentValuesResult]) {
+func newGetCurrentValuesTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[getCurrentValuesInput, domain.CurrentValuesResult]) {
 	return &mcp.Tool{
 		Name:        "iot_get_current_values",
 		Title:       "Get current function values",

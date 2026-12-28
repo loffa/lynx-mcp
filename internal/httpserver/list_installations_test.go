@@ -10,7 +10,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_NewListInstallationsTool(t *testing.T) {
+func TestNewListInstallationsTool(t *testing.T) {
 	t.Parallel()
 
 	output := &domain.ListInstallationsResult{Total: 1, Installations: []domain.InstallationSummary{{ID: 42, Name: "Home"}}}
@@ -30,8 +30,8 @@ func TestServer_NewListInstallationsTool(t *testing.T) {
 			service := &mcpServiceMock{ListInstallationsFunc: func() (*domain.ListInstallationsResult, error) {
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			tool, handler := s.newListInstallationsTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newListInstallationsTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, listInstallationsInput{})
 			if tt.wantErr {

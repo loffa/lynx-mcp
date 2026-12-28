@@ -93,7 +93,7 @@ func TestIsAggregationMethod(t *testing.T) {
 	}
 }
 
-func TestServer_NewGetHistoryTool(t *testing.T) {
+func TestNewGetHistoryTool(t *testing.T) {
 	t.Parallel()
 
 	output := &domain.HistoryResult{Total: 1, Count: 1, Series: []domain.HistorySeries{{
@@ -133,8 +133,8 @@ func TestServer_NewGetHistoryTool(t *testing.T) {
 				assert.Equal(t, tt.wantOptions, options)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			tool, handler := s.newGetHistoryTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newGetHistoryTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {

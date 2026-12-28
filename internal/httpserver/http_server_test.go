@@ -14,7 +14,7 @@ import (
 	"lynx-mcp/internal/config"
 )
 
-func TestServer_Routes(t *testing.T) {
+func TestPlainServer_Routes(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
@@ -36,7 +36,7 @@ func TestServer_Routes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			s := &Server{Service: &mcpServiceMock{}}
+			s := &PlainServer{Service: &mcpServiceMock{}}
 			handler := s.routes()
 			request := httptest.NewRequestWithContext(t.Context(), tt.givenMethod, tt.givenPath, strings.NewReader(tt.givenBody))
 			request.Header.Set("Content-Type", "application/json")
@@ -59,7 +59,7 @@ func TestServer_Routes(t *testing.T) {
 	}
 }
 
-func TestServer_Open(t *testing.T) {
+func TestPlainServer_Open(t *testing.T) {
 	t.Parallel()
 
 	tests := map[string]struct {
@@ -79,7 +79,7 @@ func TestServer_Open(t *testing.T) {
 			if tt.givenCanceled {
 				cancel()
 			}
-			s := &Server{Service: &mcpServiceMock{}}
+			s := &PlainServer{Service: &mcpServiceMock{}}
 			result := make(chan error, 1)
 			go func() {
 				result <- s.Open(ctx, config.HTTPConfig{Listen: tt.givenListen, ShutdownTimeout: time.Second})

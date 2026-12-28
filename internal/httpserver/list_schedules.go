@@ -19,7 +19,7 @@ type listSchedulesInput struct {
 	Offset         int      `json:"offset,omitempty"`
 }
 
-func (s *Server) newListSchedulesTool() (*mcp.Tool, mcp.ToolHandlerFor[listSchedulesInput, domain.ListSchedulesResult]) {
+func newListSchedulesTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[listSchedulesInput, domain.ListSchedulesResult]) {
 	return &mcp.Tool{
 		Name:        "iot_list_schedules",
 		Title:       "List IoT Open Lynx schedules",

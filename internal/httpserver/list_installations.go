@@ -10,7 +10,7 @@ import (
 
 type listInstallationsInput struct{}
 
-func (s *Server) newListInstallationsTool() (*mcp.Tool, mcp.ToolHandlerFor[listInstallationsInput, domain.ListInstallationsResult]) {
+func newListInstallationsTool(s serviceProvider) (*mcp.Tool, mcp.ToolHandlerFor[listInstallationsInput, domain.ListInstallationsResult]) {
 	return &mcp.Tool{
 		Name:        "iot_list_installations",
 		Title:       "List IoT Open Lynx installations",

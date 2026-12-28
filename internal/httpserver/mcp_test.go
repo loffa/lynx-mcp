@@ -17,7 +17,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_MCPHandler(t *testing.T) {
+func TestMCPHandlers(t *testing.T) {
 	t.Parallel()
 
 	write := domain.ControlWrite{TopicKey: "topic_write", Value: 1}
@@ -53,8 +53,8 @@ func TestServer_MCPHandler(t *testing.T) {
 				assert.Equal(t, []domain.ControlWrite{write}, writes)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			httpServer := httptest.NewServer(s.mcpHandler())
+			s := &PlainServer{Service: service}
+			httpServer := httptest.NewServer(mcpHandlers(s, s.Stateless))
 			t.Cleanup(httpServer.Close)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			t.Cleanup(cancel)
