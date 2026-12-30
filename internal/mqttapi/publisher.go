@@ -95,7 +95,8 @@ func statusError(response *http.Response) error {
 
 	switch response.StatusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return fmt.Errorf("%w (the credentials need MQTT publish permission for the installation)", err)
+		return fmt.Errorf("%w (the credentials need MQTT publish permission for the installation; "+
+			"with OAuth 2.0, the mqtt:publish scope)", err)
 	default:
 		return err
 	}

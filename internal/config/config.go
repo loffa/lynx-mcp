@@ -32,7 +32,8 @@ type OAuth2Config struct {
 	// AuthorizationServer is the issuer URL of the Lynx OAuth 2.0 authorization server.
 	AuthorizationServer string `mapstructure:"authorization_server"`
 	// Scopes are the scopes that clients should request from Lynx. Load uses
-	// defaultOAuth2Scopes when the setting is missing.
+	// defaultOAuth2Scopes when the setting is missing, and adds controlScope when
+	// control is allowed.
 	Scopes []string `mapstructure:"scopes"`
 }
 
@@ -47,6 +48,10 @@ var defaultOAuth2Scopes = []string{
 	"schedule:read",
 	"edge:read",
 }
+
+// controlScope lets the control tool publish through the Lynx API with the user's
+// token. It is the only MQTT scope the server accepts.
+const controlScope = "mqtt:publish"
 
 // PermissionsConfig controls access to operations that change objects or states.
 type PermissionsConfig struct {
@@ -93,9 +98,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("lynx config invalid: api_key must be empty when oauth2 is enabled")
 		}
 
-		// Control needs the mqtt:publish scope, which the server does not request.
-		if c.Permissions.AllowControl {
-			return fmt.Errorf("permissions.allow_control is not supported when oauth2 is enabled")
+		// Without control, the scope would only grant access the server never uses.
+		if c.Permissions.AllowControl != slices.Contains(c.OAuth2.Scopes, controlScope) {
+			return fmt.Errorf("oauth2 config invalid: permissions.allow_control and the %s scope require each other", controlScope)
 		}
 
 		return nil
@@ -121,10 +126,11 @@ func (c *OAuth2Config) Validate() error {
 	return validateScopes(c.Scopes)
 }
 
-// validateScopes keeps MQTT out of the scopes and requires at least one Lynx API scope.
+// validateScopes allows no MQTT scope except controlScope and requires at least one other
+// Lynx API scope.
 //
-// The server does not use MQTT in OAuth 2.0 mode, so a token with MQTT scopes would only
-// grant access the server never needs. An API scope is required because Lynx gives a
+// The server never connects to the MQTT broker, so other MQTT scopes would only grant
+// access the server never needs. An API scope is required because Lynx gives a
 // token with no API scope (only openid, offline_access, and similar) an empty permission
 // list, which the Lynx MQTT broker currently treats as all of the user's permissions.
 func validateScopes(scopes []string) error {
@@ -134,8 +140,9 @@ func validateScopes(scopes []string) error {
 		switch {
 		case scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\"):
 			return fmt.Errorf("scopes must not be empty or contain spaces or quotes: %q", scope)
+		case scope == controlScope:
 		case strings.HasPrefix(scope, "mqtt:"):
-			return fmt.Errorf("scope %q is not allowed: MQTT is not used when oauth2 is enabled", scope)
+			return fmt.Errorf("scope %q is not allowed: the only MQTT scope the server uses is %s", scope, controlScope)
 		case strings.Contains(scope, ":"):
 			hasAPIScope = true
 		}
@@ -243,6 +250,10 @@ func Load(filePath string) (*Config, error) {
 	cfg := Default()
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("could not unmarshal config: %w", err)
+	}
+
+	if cfg.Permissions.AllowControl && !v.IsSet("oauth2.scopes") {
+		cfg.OAuth2.Scopes = append(cfg.OAuth2.Scopes, controlScope)
 	}
 
 	if err := cfg.Validate(); err != nil {

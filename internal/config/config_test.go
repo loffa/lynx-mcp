@@ -62,7 +62,26 @@ func TestConfig_Validate(t *testing.T) {
 			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}, OAuth2: oauth2},
 			wantErr:     true,
 		},
-		"OAuth 2.0 with control enabled": {
+		"OAuth 2.0 with control and the publish scope": {
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "mqtt:publish"),
+				Permissions: PermissionsConfig{AllowControl: true},
+			},
+		},
+		"OAuth 2.0 with control and only the publish scope": {
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("openid", "mqtt:publish"),
+				Permissions: PermissionsConfig{AllowControl: true},
+			},
+			wantErr: true,
+		},
+		"OAuth 2.0 with the publish scope but without control": {
+			givenConfig: Config{
+				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "mqtt:publish"),
+			},
+			wantErr: true,
+		},
+		"OAuth 2.0 with control but without the publish scope": {
 			givenConfig: Config{
 				HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: oauth2,
 				Permissions: PermissionsConfig{AllowControl: true},
@@ -156,6 +175,33 @@ oauth2:
 	require.NoError(t, err)
 	require.Equal(t, defaultOAuth2Scopes, cfg.OAuth2.Scopes)
 	require.True(t, cfg.HTTP.Stateless, "sessions stay off unless http.stateless is false")
+}
+
+func TestLoad_ControlAddsPublishScope(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "lynx-mcp.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(`
+permissions:
+  allow_control: true
+http:
+  listen: ":8080"
+  read_timeout: 1s
+  read_header_timeout: 1s
+  write_timeout: 30s
+  idle_timeout: 1m
+  shutdown_timeout: 1s
+lynx:
+  api_base: "https://lynx.example.com"
+oauth2:
+  enabled: true
+  resource: "https://mcp.example.com/mcp"
+  authorization_server: "https://lynx.example.com"
+`), 0o600))
+
+	cfg, err := Load(path)
+	require.NoError(t, err)
+	require.Equal(t, append(Default().OAuth2.Scopes, "mqtt:publish"), cfg.OAuth2.Scopes)
 }
 
 func TestLoad_Sessions(t *testing.T) {

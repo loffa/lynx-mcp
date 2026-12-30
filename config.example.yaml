@@ -20,12 +20,13 @@ lynx:
   api_key: "replace-with-your-lynx-api-key"
 
 # Optional: let each MCP client sign in with its own Lynx account instead of using
-# api_key. Requires an empty api_key and allow_control: false. See the README.
+# api_key. Requires an empty api_key. See the README.
 oauth2:
   enabled: false
   resource: "https://mcp.example.com/mcp"
   authorization_server: "https://lynx.iotopen.se"
-  # Optional; defaults to the read scopes the tools need. mqtt:* is not allowed.
+  # Optional; defaults to the read scopes the tools need. Add mqtt:publish if, and only
+  # if, allow_control is true.
   scopes:
     - "openid"
     - "offline_access"

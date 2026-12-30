@@ -99,7 +99,7 @@ application defaults.
 | `oauth2.enabled` | Requires each MCP client to sign in with Lynx using OAuth 2.0 instead of using `lynx.api_key`. |
 | `oauth2.resource` | Public URL of the MCP endpoint, as clients connect to it. |
 | `oauth2.authorization_server` | Issuer URL of the Lynx OAuth 2.0 authorization server. |
-| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need; `mqtt:*` is not allowed. |
+| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need, plus `mqtt:publish` when control is allowed. |
 
 All HTTP timeout values must be positive durations, such as `5s` or `1m`.
 
@@ -300,15 +300,14 @@ oauth2:
     - edge:read
 ```
 
-The default scopes cover every tool. To look up users other than the signed-in user,
+The default scopes cover every read tool. To look up users other than the signed-in user,
 add `user:read`. Leave out a scope to keep its tools from reading that data; they then
 return an error from Lynx. `offline_access` lets the client refresh its access token
 without signing in again.
 
-The server refuses to start if the scopes include `mqtt:subscribe` or `mqtt:publish`,
-or if they contain no Lynx API scope (one with a colon, such as `device:read`). MQTT is
-not used in this mode, and `permissions.allow_control` must be `false`; per-user control
-is not implemented yet.
+The server refuses to start if the scopes contain no Lynx API scope (one with a colon,
+such as `device:read`) besides `mqtt:publish`, if they include any other `mqtt:*` scope,
+or if only one of `mqtt:publish` and `permissions.allow_control` is set.
 
 This mode needs a Lynx version with OAuth 2.0 API scopes and public clients. Lynx has no
 dynamic client registration, so an administrator registers the MCP client in Lynx
@@ -317,7 +316,7 @@ dynamic client registration, so an administrator registers the MCP client in Lyn
 - Mark the client as public. It has no client secret and uses PKCE.
 - Add the redirect URI the MCP client uses. For a loopback address such as
   `http://localhost/callback`, Lynx accepts any port, so leave the port out.
-- Allow the scopes above, and no `mqtt:*` scopes.
+- Allow the scopes above, and `mqtt:publish` only if the server allows control.
 
 Then give the client ID to the MCP client. For Claude Code:
 
@@ -352,8 +351,14 @@ The control tool remains discoverable when control is disabled, but calls are
 rejected.
 
 The server publishes through the Lynx API (`POST /api/v2/mqtt/publish/{installation_id}`).
-The API key needs the `mqtt/publish/all` or `mqtt/publish/assigned` permission for the
-installation; otherwise the write fails with `403`.
+The API key, or the signed-in user in OAuth 2.0 mode, needs the `mqtt/publish/all` or
+`mqtt/publish/assigned` permission for the installation; otherwise the write fails with
+`403`.
+
+In OAuth 2.0 mode, each user controls functions with their own token, which needs the
+`mqtt:publish` scope. It is part of the default scopes when control is allowed; if you
+set `oauth2.scopes` yourself, add it. The scope is a Lynx permission, so the token can
+also publish directly on the Lynx MQTT broker, within the user's permissions.
 
 Before writing, inspect the function with `iot_get_object` to identify its
 `topic_write` or `topic_write_*` metadata keys and its declared states and bounds.
