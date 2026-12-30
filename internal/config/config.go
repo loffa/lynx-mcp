@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -245,7 +246,8 @@ func Default() *Config {
 			Stateless: true,
 		},
 		OAuth2: OAuth2Config{
-			Scopes: defaultOAuth2Scopes,
+			// Unmarshal writes into an existing slice, so the shared defaults must be copied.
+			Scopes: slices.Clone(defaultOAuth2Scopes),
 		},
 	}
 }

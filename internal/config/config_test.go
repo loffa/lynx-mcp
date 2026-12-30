@@ -189,6 +189,15 @@ oauth2:
 	require.False(t, cfg.HTTP.Stateless)
 }
 
+func TestDefault_DoesNotShareScopes(t *testing.T) {
+	t.Parallel()
+
+	cfg := Default()
+	cfg.OAuth2.Scopes[0] = "changed"
+
+	require.Equal(t, "openid", Default().OAuth2.Scopes[0])
+}
+
 func TestHTTPConfig_Validate(t *testing.T) {
 	t.Parallel()
 
