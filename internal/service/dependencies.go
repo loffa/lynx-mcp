@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 
 	"github.com/IoTOpen/go-lynx"
@@ -14,7 +15,7 @@ type v3Client interface {
 
 //go:generate go tool moq -out mqtt_publisher_mock_test.go . mqttPublisher
 type mqttPublisher interface {
-	Publish(topic string, payload any, qos byte) error
+	Publish(ctx context.Context, installationID int64, topic string, payload any, qos byte) error
 }
 
 //go:generate go tool moq -out v2_client_mock_test.go . v2Client

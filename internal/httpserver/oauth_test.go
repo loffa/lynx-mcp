@@ -111,6 +111,40 @@ func TestNewOauth2Server(t *testing.T) {
 	}
 }
 
+func TestNewOauth2Server_ControlUsesCallerToken(t *testing.T) {
+	t.Parallel()
+
+	published := make(chan string, 1)
+	lynxServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/v2/oauth2/userinfo":
+			_, _ = w.Write([]byte(`{"sub":"user-1"}`))
+		case "/api/v2/installation/42":
+			_, _ = w.Write([]byte(`{"id":42,"client_id":100}`))
+		case "/api/v2/functionx/42/7":
+			_, _ = w.Write([]byte(`{"id":7,"installation_id":42,"meta":{"topic_write":"actuator/set"}}`))
+		case "/api/v2/mqtt/publish/42":
+			published <- r.Header.Get("Authorization")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(lynxServer.Close)
+
+	s, ok := NewOauth2Server(&config.Config{
+		Lynx:        config.LynxConfig{APIBase: lynxServer.URL},
+		Permissions: config.PermissionsConfig{AllowControl: true},
+	}, lynxServer.Client()).(*OAuth2Server)
+	require.True(t, ok)
+
+	writes := []domain.ControlWrite{{TopicKey: "topic_write", Value: 1}}
+	result, err := s.ServiceForToken("token-a").ControlFunction(t.Context(), 42, 7, writes)
+	require.NoError(t, err)
+	assert.Equal(t, "submitted", result.Writes[0].Status)
+	assert.Equal(t, "Bearer token-a", <-published)
+}
+
 func TestOAuth2Server_Routes(t *testing.T) {
 	t.Parallel()
 

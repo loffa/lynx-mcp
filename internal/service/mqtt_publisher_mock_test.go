@@ -4,6 +4,7 @@
 package service
 
 import (
+	"context"
 	"sync"
 )
 
@@ -17,7 +18,7 @@ var _ mqttPublisher = &mqttPublisherMock{}
 //
 //		// make and configure a mocked mqttPublisher
 //		mockedmqttPublisher := &mqttPublisherMock{
-//			PublishFunc: func(topic string, payload any, qos byte) error {
+//			PublishFunc: func(ctx context.Context, installationID int64, topic string, payload any, qos byte) error {
 //				panic("mock out the Publish method")
 //			},
 //		}
@@ -28,12 +29,16 @@ var _ mqttPublisher = &mqttPublisherMock{}
 //	}
 type mqttPublisherMock struct {
 	// PublishFunc mocks the Publish method.
-	PublishFunc func(topic string, payload any, qos byte) error
+	PublishFunc func(ctx context.Context, installationID int64, topic string, payload any, qos byte) error
 
 	// calls tracks calls to the methods.
 	calls struct {
 		// Publish holds details about calls to the Publish method.
 		Publish []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// InstallationID is the installationID argument value.
+			InstallationID int64
 			// Topic is the topic argument value.
 			Topic string
 			// Payload is the payload argument value.
@@ -46,23 +51,27 @@ type mqttPublisherMock struct {
 }
 
 // Publish calls PublishFunc.
-func (mock *mqttPublisherMock) Publish(topic string, payload any, qos byte) error {
+func (mock *mqttPublisherMock) Publish(ctx context.Context, installationID int64, topic string, payload any, qos byte) error {
 	if mock.PublishFunc == nil {
 		panic("mqttPublisherMock.PublishFunc: method is nil but mqttPublisher.Publish was just called")
 	}
 	callInfo := struct {
-		Topic   string
-		Payload any
-		Qos     byte
+		Ctx            context.Context
+		InstallationID int64
+		Topic          string
+		Payload        any
+		Qos            byte
 	}{
-		Topic:   topic,
-		Payload: payload,
-		Qos:     qos,
+		Ctx:            ctx,
+		InstallationID: installationID,
+		Topic:          topic,
+		Payload:        payload,
+		Qos:            qos,
 	}
 	mock.lockPublish.Lock()
 	mock.calls.Publish = append(mock.calls.Publish, callInfo)
 	mock.lockPublish.Unlock()
-	return mock.PublishFunc(topic, payload, qos)
+	return mock.PublishFunc(ctx, installationID, topic, payload, qos)
 }
 
 // PublishCalls gets all the calls that were made to Publish.
@@ -70,14 +79,18 @@ func (mock *mqttPublisherMock) Publish(topic string, payload any, qos byte) erro
 //
 //	len(mockedmqttPublisher.PublishCalls())
 func (mock *mqttPublisherMock) PublishCalls() []struct {
-	Topic   string
-	Payload any
-	Qos     byte
+	Ctx            context.Context
+	InstallationID int64
+	Topic          string
+	Payload        any
+	Qos            byte
 } {
 	var calls []struct {
-		Topic   string
-		Payload any
-		Qos     byte
+		Ctx            context.Context
+		InstallationID int64
+		Topic          string
+		Payload        any
+		Qos            byte
 	}
 	mock.lockPublish.RLock()
 	calls = mock.calls.Publish

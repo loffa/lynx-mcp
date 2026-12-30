@@ -5,18 +5,15 @@ installations, devices, and functions; read current and historical values; inspe
 schedules and automations; and optionally control functions.
 
 The server exposes MCP over Streamable HTTP at `/mcp`. It uses the Lynx HTTP APIs
-for queries and MQTT for control commands.
+for both queries and control commands.
 
 ## Requirements
 
 - Go 1.27.2 or newer, as specified in [go.mod](go.mod).
 - Network access to your Lynx API.
-- In API-key mode, a Lynx API key and network access to the MQTT broker.
+- In API-key mode, a Lynx API key.
 - In OAuth 2.0 mode, a compatible Lynx authorization server and a registered MCP client.
 - An MCP client that supports Streamable HTTP.
-
-In API-key mode, the MQTT connection is required at startup, even when control is
-disabled. OAuth 2.0 mode does not use MQTT.
 
 ## Quick start
 
@@ -29,8 +26,7 @@ cp config.example.yaml lynx-mcp.yaml
 Edit `lynx-mcp.yaml`:
 
 - Replace `lynx.api_key` with your API key.
-- Check `lynx.api_base` and `lynx.mqtt.broker` for your Lynx environment.
-- Set `lynx.mqtt.client_id` to a unique identifier for this server instance.
+- Check `lynx.api_base` for your Lynx environment.
 - For local use, set `http.listen` to `"127.0.0.1:8080"`.
 
 Start the server:
@@ -90,7 +86,7 @@ application defaults.
 
 | Setting | Purpose |
 | --- | --- |
-| `permissions.allow_control` | Allows the control tool to publish MQTT commands. Omitted or `false` disables control. |
+| `permissions.allow_control` | Allows the control tool to publish MQTT commands through the Lynx API. Omitted or `false` disables control. |
 | `http.listen` | HTTP listening address. `:8080` listens on all interfaces; `127.0.0.1:8080` limits access to the local machine. |
 | `http.read_timeout` | Maximum time to read a complete request. |
 | `http.read_header_timeout` | Maximum time to read request headers. |
@@ -100,14 +96,15 @@ application defaults.
 | `http.stateless` | Serves MCP without sessions: each POST is handled on its own, with no `Mcp-Session-Id`, and `GET` and `DELETE` return `405`. Defaults to `true`, because ChatGPT stops after `initialize` when the server uses sessions. Set `false` to use sessions. |
 | `lynx.api_base` | Absolute HTTP or HTTPS base URL for the Lynx API. |
 | `lynx.api_key` | API key used by the server to authenticate with Lynx. Must be empty when `oauth2.enabled` is `true`. |
-| `lynx.mqtt.broker` | MQTT broker URL, including scheme and port. |
-| `lynx.mqtt.client_id` | Nonempty MQTT client identifier, unique to each running server instance. |
-| `oauth2.enabled` | Requires each MCP client to sign in with Lynx using OAuth 2.0 instead of using `lynx.api_key`. MQTT settings are then not used. |
+| `oauth2.enabled` | Requires each MCP client to sign in with Lynx using OAuth 2.0 instead of using `lynx.api_key`. |
 | `oauth2.resource` | Public URL of the MCP endpoint, as clients connect to it. |
 | `oauth2.authorization_server` | Issuer URL of the Lynx OAuth 2.0 authorization server. |
-| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need; `mqtt:*` is not allowed. |
+| `oauth2.scopes` | Scopes that clients should request, published in the protected resource metadata and the `401` challenge. Defaults to the read scopes the tools need, plus `mqtt:publish` when control is allowed. |
 
 All HTTP timeout values must be positive durations, such as `5s` or `1m`.
+
+Earlier versions connected to the MQTT broker and had `lynx.mqtt` settings. They are
+no longer used; the server logs a warning until you remove them.
 
 Pass a configuration path with `-config` or its shorthand `-c`:
 
@@ -303,15 +300,14 @@ oauth2:
     - edge:read
 ```
 
-The default scopes cover every tool. To look up users other than the signed-in user,
+The default scopes cover every read tool. To look up users other than the signed-in user,
 add `user:read`. Leave out a scope to keep its tools from reading that data; they then
 return an error from Lynx. `offline_access` lets the client refresh its access token
 without signing in again.
 
-The server refuses to start if the scopes include `mqtt:subscribe` or `mqtt:publish`,
-or if they contain no Lynx API scope (one with a colon, such as `device:read`). MQTT is
-not used in this mode, and `permissions.allow_control` must be `false`; per-user control
-is not implemented yet.
+The server refuses to start if the scopes contain no Lynx API scope (one with a colon,
+such as `device:read`) besides `mqtt:publish`, if they include any other `mqtt:*` scope,
+or if only one of `mqtt:publish` and `permissions.allow_control` is set.
 
 This mode needs a Lynx version with OAuth 2.0 API scopes and public clients. Lynx has no
 dynamic client registration, so an administrator registers the MCP client in Lynx
@@ -320,7 +316,7 @@ dynamic client registration, so an administrator registers the MCP client in Lyn
 - Mark the client as public. It has no client secret and uses PKCE.
 - Add the redirect URI the MCP client uses. For a loopback address such as
   `http://localhost/callback`, Lynx accepts any port, so leave the port out.
-- Allow the scopes above, and no `mqtt:*` scopes.
+- Allow the scopes above, and `mqtt:publish` only if the server allows control.
 
 Then give the client ID to the MCP client. For Claude Code:
 
@@ -352,7 +348,17 @@ permissions:
 ```
 
 The control tool remains discoverable when control is disabled, but calls are
-rejected. This permission controls publishing; MQTT still connects at startup.
+rejected.
+
+The server publishes through the Lynx API (`POST /api/v2/mqtt/publish/{installation_id}`).
+The API key, or the signed-in user in OAuth 2.0 mode, needs the `mqtt/publish/all` or
+`mqtt/publish/assigned` permission for the installation; otherwise the write fails with
+`403`.
+
+In OAuth 2.0 mode, each user controls functions with their own token, which needs the
+`mqtt:publish` scope. It is part of the default scopes when control is allowed; if you
+set `oauth2.scopes` yourself, add it. The scope is a Lynx permission, so the token can
+also publish directly on the Lynx MQTT broker, within the user's permissions.
 
 Before writing, inspect the function with `iot_get_object` to identify its
 `topic_write` or `topic_write_*` metadata keys and its declared states and bounds.
@@ -374,9 +380,13 @@ batch before publishing, including numeric constraints and distinct destination
 topics. It submits writes in order with MQTT QoS 1 and retain disabled, stopping on
 the first failure.
 
-Results report each write as `submitted`, `failed`, or `not_attempted`. Submission
-does not confirm the resulting device state, and delivery may be uncertain after a
-failure. Inspect partial results before deciding whether to retry.
+Lynx publishes only topics of at least 10 characters, counting the installation's
+client-ID prefix. A shorter topic, such as `22/set/ab`, is rejected before anything is
+published.
+
+Results report each write as `submitted`, `failed`, or `not_attempted`. `submitted`
+means that Lynx accepted the message. It does not confirm the resulting device state,
+and delivery may be uncertain after a failure. Inspect partial results before deciding whether to retry.
 
 ## Development and troubleshooting
 
@@ -391,8 +401,7 @@ Linting requires `golangci-lint` v2. If you change the Lynx client interfaces,
 regenerate the test mocks with `go generate ./internal/service`.
 
 - **Startup fails:** Check the configuration path and network access. In API-key
-  mode, also check the API key and broker URL; MQTT must connect before the HTTP
-  server starts. In OAuth 2.0 mode, check the resource and authorization server URLs.
+  mode, also check the API key. In OAuth 2.0 mode, check the resource and authorization server URLs.
 - **Client cannot connect:** Check the listening address, port, and `/mcp` path,
   and use Streamable HTTP in the client.
 - **Control is rejected:** Check `permissions.allow_control` and the function's

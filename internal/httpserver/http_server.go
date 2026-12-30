@@ -16,6 +16,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"lynx-mcp/internal/config"
+	"lynx-mcp/internal/mqttapi"
 	"lynx-mcp/internal/oauth"
 	"lynx-mcp/internal/service"
 )
@@ -101,8 +102,9 @@ func NewOauth2Server(cfg *config.Config, httpClient *http.Client) Server {
 			ResourceName:           "IoT Open Lynx",
 		},
 		ServiceForToken: func(token string) mcpService {
+			bearer := lynx.AuthBearer{Token: token}
 			client := lynx.NewClient(&lynx.Options{
-				Authenticator: lynx.AuthBearer{Token: token},
+				Authenticator: bearer,
 				APIBase:       cfg.Lynx.APIBase,
 				HTTPClient:    httpClient,
 			})
@@ -110,6 +112,7 @@ func NewOauth2Server(cfg *config.Config, httpClient *http.Client) Server {
 			return &service.Service{
 				V3Client:    client.V3(),
 				V2Client:    client,
+				MQTTClient:  &mqttapi.Publisher{APIBase: cfg.Lynx.APIBase, Auth: bearer, HTTPClient: httpClient},
 				Permissions: cfg.Permissions,
 			}
 		},

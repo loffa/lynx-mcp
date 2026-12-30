@@ -32,7 +32,8 @@ type OAuth2Config struct {
 	// AuthorizationServer is the issuer URL of the Lynx OAuth 2.0 authorization server.
 	AuthorizationServer string `mapstructure:"authorization_server"`
 	// Scopes are the scopes that clients should request from Lynx. Load uses
-	// defaultOAuth2Scopes when the setting is missing.
+	// defaultOAuth2Scopes when the setting is missing, and adds controlScope when
+	// control is allowed.
 	Scopes []string `mapstructure:"scopes"`
 }
 
@@ -47,6 +48,10 @@ var defaultOAuth2Scopes = []string{
 	"schedule:read",
 	"edge:read",
 }
+
+// controlScope lets the control tool publish through the Lynx API with the user's
+// token. It is the only MQTT scope the server accepts.
+const controlScope = "mqtt:publish"
 
 // PermissionsConfig controls access to operations that change objects or states.
 type PermissionsConfig struct {
@@ -68,15 +73,8 @@ type HTTPConfig struct {
 
 // LynxConfig configures authentication and connections to Lynx.
 type LynxConfig struct {
-	APIBase string     `mapstructure:"api_base"`
-	APIKey  string     `mapstructure:"api_key"`
-	MQTT    MQTTConfig `mapstructure:"mqtt"`
-}
-
-// MQTTConfig identifies the broker and this server's MQTT client.
-type MQTTConfig struct {
-	Broker   string `mapstructure:"broker"`
-	ClientID string `mapstructure:"client_id"`
+	APIBase string `mapstructure:"api_base"`
+	APIKey  string `mapstructure:"api_key"`
 }
 
 // Validate checks the HTTP, Lynx, and OAuth 2.0 configuration.
@@ -100,9 +98,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("lynx config invalid: api_key must be empty when oauth2 is enabled")
 		}
 
-		// Control publishes over MQTT, which still uses one shared connection.
-		if c.Permissions.AllowControl {
-			return fmt.Errorf("permissions.allow_control is not supported when oauth2 is enabled")
+		// Without control, the scope would only grant access the server never uses.
+		if c.Permissions.AllowControl != slices.Contains(c.OAuth2.Scopes, controlScope) {
+			return fmt.Errorf("oauth2 config invalid: permissions.allow_control and the %s scope require each other", controlScope)
 		}
 
 		return nil
@@ -128,10 +126,11 @@ func (c *OAuth2Config) Validate() error {
 	return validateScopes(c.Scopes)
 }
 
-// validateScopes keeps MQTT out of the scopes and requires at least one Lynx API scope.
+// validateScopes allows no MQTT scope except controlScope and requires at least one other
+// Lynx API scope.
 //
-// The server does not use MQTT in OAuth 2.0 mode, so a token with MQTT scopes would only
-// grant access the server never needs. An API scope is required because Lynx gives a
+// The server never connects to the MQTT broker, so other MQTT scopes would only grant
+// access the server never needs. An API scope is required because Lynx gives a
 // token with no API scope (only openid, offline_access, and similar) an empty permission
 // list, which the Lynx MQTT broker currently treats as all of the user's permissions.
 func validateScopes(scopes []string) error {
@@ -141,8 +140,9 @@ func validateScopes(scopes []string) error {
 		switch {
 		case scope == "" || strings.ContainsAny(scope, " \t\r\n\"\\"):
 			return fmt.Errorf("scopes must not be empty or contain spaces or quotes: %q", scope)
+		case scope == controlScope:
 		case strings.HasPrefix(scope, "mqtt:"):
-			return fmt.Errorf("scope %q is not allowed: MQTT is not used when oauth2 is enabled", scope)
+			return fmt.Errorf("scope %q is not allowed: the only MQTT scope the server uses is %s", scope, controlScope)
 		case strings.Contains(scope, ":"):
 			hasAPIScope = true
 		}
@@ -155,21 +155,13 @@ func validateScopes(scopes []string) error {
 	return nil
 }
 
-// Validate checks the API credentials, base URL, and MQTT configuration.
+// Validate checks the API credentials and base URL.
 func (c *LynxConfig) Validate() error {
 	if c.APIKey == "" {
 		return fmt.Errorf("api_key can not be empty")
 	}
 
-	if err := validateHTTPURL("api_base", c.APIBase); err != nil {
-		return err
-	}
-
-	if err := c.MQTT.Validate(); err != nil {
-		return fmt.Errorf("MQTT config invalid: %w", err)
-	}
-
-	return nil
+	return validateHTTPURL("api_base", c.APIBase)
 }
 
 func validateHTTPURL(name, value string) error {
@@ -184,26 +176,6 @@ func validateHTTPURL(name, value string) error {
 	default:
 		return fmt.Errorf("%s must use HTTP or HTTPS", name)
 	}
-}
-
-// Validate checks the broker URL scheme and MQTT client ID.
-func (c *MQTTConfig) Validate() error {
-	broker, err := url.ParseRequestURI(c.Broker)
-	if err != nil || broker.Host == "" {
-		return fmt.Errorf("broker must be an absolute MQTT broker URL")
-	}
-
-	switch broker.Scheme {
-	case "tcp", "mqtt", "ssl", "tls", "mqtts", "mqtt+ssl", "tcps", "ws", "wss":
-	default:
-		return fmt.Errorf("broker must use a supported MQTT or WebSocket scheme")
-	}
-
-	if strings.TrimSpace(c.ClientID) == "" || strings.ContainsRune(c.ClientID, '\x00') {
-		return fmt.Errorf("client_id must be nonempty and contain no null characters")
-	}
-
-	return nil
 }
 
 // Validate checks the listening address and timeout constraints.
@@ -271,9 +243,17 @@ func Load(filePath string) (*Config, error) {
 
 	slog.Info("Using config file", "file", v.ConfigFileUsed())
 
+	if v.IsSet("lynx.mqtt") {
+		slog.Warn("Ignoring lynx.mqtt: control publishes through the Lynx API; remove the setting")
+	}
+
 	cfg := Default()
 	if err := v.Unmarshal(cfg); err != nil {
 		return nil, fmt.Errorf("could not unmarshal config: %w", err)
+	}
+
+	if cfg.Permissions.AllowControl && !v.IsSet("oauth2.scopes") {
+		cfg.OAuth2.Scopes = append(cfg.OAuth2.Scopes, controlScope)
 	}
 
 	if err := cfg.Validate(); err != nil {

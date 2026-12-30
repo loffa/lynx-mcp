@@ -135,7 +135,7 @@ func TestService_ControlFunction(t *testing.T) {
 				},
 			}
 			publishCount := 0
-			publisher := &mqttPublisherMock{PublishFunc: func(string, any, byte) error {
+			publisher := &mqttPublisherMock{PublishFunc: func(context.Context, int64, string, any, byte) error {
 				publishCount++
 				if tt.givenCancelAfterPublish {
 					cancel()
@@ -175,6 +175,7 @@ func TestService_ControlFunction(t *testing.T) {
 			}
 			require.Len(t, publisher.PublishCalls(), tt.wantPublishCalls)
 			for i, call := range publisher.PublishCalls() {
+				assert.Equal(t, int64(42), call.InstallationID)
 				assert.Equal(t, []string{"100/actuator/value", "100/actuator/mode"}[i], call.Topic)
 				assert.Equal(t, lynx.Message{Value: tt.givenWrites[i].Value}, call.Payload)
 				assert.Equal(t, byte(1), call.Qos)
@@ -194,7 +195,10 @@ func TestResolveControlTopic(t *testing.T) {
 		wantErr       bool
 	}{
 		"relative topic":                            {givenMeta: lynx.Meta{"topic_write": "actuator/set"}, givenTopicKey: "topic_write", givenClientID: 100, wantTopic: "100/actuator/set"},
-		"single level topic":                        {givenMeta: lynx.Meta{"topic_write": "set"}, givenTopicKey: "topic_write", givenClientID: 100, wantTopic: "100/set"},
+		"single level topic":                        {givenMeta: lynx.Meta{"topic_write": "setpoint"}, givenTopicKey: "topic_write", givenClientID: 100, wantTopic: "100/setpoint"},
+		"shortest topic Lynx publishes":             {givenMeta: lynx.Meta{"topic_write": "set/abc"}, givenTopicKey: "topic_write", givenClientID: 22, wantTopic: "22/set/abc"},
+		"topic one character too short for Lynx":    {givenMeta: lynx.Meta{"topic_write": "set/ab"}, givenTopicKey: "topic_write", givenClientID: 22, wantErr: true},
+		"short topic with its own prefix":           {givenMeta: lynx.Meta{"topic_write": "22/set/ab"}, givenTopicKey: "topic_write", givenClientID: 22, wantErr: true},
 		"channel topic":                             {givenMeta: lynx.Meta{"topic_write_mode": "100/actuator/mode"}, givenTopicKey: "topic_write_mode", givenClientID: 100, wantTopic: "100/actuator/mode"},
 		"read key is not writable":                  {givenMeta: lynx.Meta{"topic_read": "sensor/read"}, givenTopicKey: "topic_read", givenClientID: 100, wantErr: true},
 		"empty channel key":                         {givenTopicKey: "topic_write_", givenClientID: 100, wantErr: true},

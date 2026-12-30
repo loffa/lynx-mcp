@@ -11,10 +11,10 @@ import (
 	"syscall"
 
 	"github.com/IoTOpen/go-lynx"
-	"github.com/spf13/viper"
 
 	"lynx-mcp/internal/config"
 	"lynx-mcp/internal/httpserver"
+	"lynx-mcp/internal/mqttapi"
 	"lynx-mcp/internal/service"
 )
 
@@ -55,23 +55,17 @@ func run(configPath string) error {
 
 		server = httpserver.NewOauth2Server(cfg, httpClient)
 	} else {
+		auth := lynx.AuthAPIKey{Key: cfg.Lynx.APIKey}
 		lynxClient := lynx.NewClient(&lynx.Options{
-			Authenticator: lynx.AuthAPIKey{Key: cfg.Lynx.APIKey},
+			Authenticator: auth,
 			APIBase:       cfg.Lynx.APIBase,
-			MqttOptions:   lynx.NewMqttOptions(mqttConfig(cfg.Lynx.MQTT), nil, nil),
 			HTTPClient:    httpClient,
 		})
-
-		defer lynxClient.MQTTDisconnect()
-
-		if err := lynxClient.MQTTConnect(); err != nil {
-			return fmt.Errorf("connect to Lynx MQTT: %w", err)
-		}
 
 		svc := &service.Service{
 			V3Client:    lynxClient.V3(),
 			V2Client:    lynxClient,
-			MQTTClient:  lynxClient,
+			MQTTClient:  &mqttapi.Publisher{APIBase: cfg.Lynx.APIBase, Auth: auth, HTTPClient: httpClient},
 			Permissions: cfg.Permissions,
 		}
 
@@ -89,13 +83,4 @@ func run(configPath string) error {
 	case <-ctx.Done():
 		return <-serverErr
 	}
-}
-
-func mqttConfig(cfg config.MQTTConfig) *viper.Viper {
-	v := viper.New()
-	v.Set("broker", cfg.Broker)
-	v.Set("client_id", cfg.ClientID)
-	v.Set("connection_log", true)
-
-	return v
 }

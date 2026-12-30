@@ -13,9 +13,10 @@ import (
 	lynx "github.com/IoTOpen/go-lynx"
 
 	"lynx-mcp/internal/domain"
+	"lynx-mcp/internal/mqttapi"
 )
 
-// ControlFunction validates all requested writes before submitting them to MQTT.
+// ControlFunction validates all requested writes before publishing them through Lynx.
 // A submission failure returns the partial result alongside the error.
 func (s *Service) ControlFunction(ctx context.Context, installationID, functionID int64, writes []domain.ControlWrite) (*domain.ControlFunctionResult, error) {
 	if !s.Permissions.AllowControl {
@@ -84,7 +85,7 @@ func (s *Service) ControlFunction(ctx context.Context, installationID, functionI
 			return result, fmt.Errorf("control interrupted before writes[%d]: %w", i, err)
 		}
 
-		if err := s.MQTTClient.Publish(write.Topic, lynx.Message{Value: write.Value}, 1); err != nil {
+		if err := s.MQTTClient.Publish(ctx, installationID, write.Topic, lynx.Message{Value: write.Value}, 1); err != nil {
 			write.Status = "failed"
 			write.Error = err.Error()
 
@@ -135,6 +136,10 @@ func resolveControlTopic(meta lynx.Meta, topicKey string, clientID int64) (strin
 
 	if len(topic) > 65_535 {
 		return "", fmt.Errorf("%s exceeds the MQTT topic length limit", topicKey)
+	}
+
+	if len(topic) < mqttapi.MinTopicLength {
+		return "", fmt.Errorf("%s resolves to %q, but Lynx publishes only topics of at least %d characters", topicKey, topic, mqttapi.MinTopicLength)
 	}
 
 	return topic, nil

@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags="-s -w" -o /out/lynx-mcp .
 
-# Static image with CA certificates (for HTTPS and MQTT over TLS) and no shell.
+# Static image with CA certificates (for HTTPS) and no shell.
 FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=build /out/lynx-mcp /usr/local/bin/lynx-mcp
