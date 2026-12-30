@@ -12,7 +12,7 @@ import (
 	"lynx-mcp/internal/service"
 )
 
-func TestServer_NewListAutomationsTool(t *testing.T) {
+func TestNewListAutomationsTool(t *testing.T) {
 	t.Parallel()
 
 	include, exclude := true, false
@@ -54,8 +54,8 @@ func TestServer_NewListAutomationsTool(t *testing.T) {
 				assert.Equal(t, tt.wantOptions, options)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: mock}
-			tool, handler := s.newListAutomationsTool()
+			s := &PlainServer{Service: mock}
+			tool, handler := newListAutomationsTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {
@@ -67,7 +67,7 @@ func TestServer_NewListAutomationsTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, mock.ListAutomationsCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.list_automations", tool.Name)
+			assert.Equal(t, "iot_list_automations", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)

@@ -40,37 +40,43 @@ func run(configPath string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	mqttConfig := viper.New()
-	mqttConfig.Set("broker", cfg.Lynx.MQTT.Broker)
-	mqttConfig.Set("client_id", cfg.Lynx.MQTT.ClientID)
-	mqttConfig.Set("connection_log", true)
-
-	lynxClient := lynx.NewClient(&lynx.Options{
-		Authenticator: lynx.AuthAPIKey{Key: cfg.Lynx.APIKey},
-		APIBase:       cfg.Lynx.APIBase,
-		MqttOptions:   lynx.NewMqttOptions(mqttConfig, nil, nil),
-		HTTPClient: &http.Client{
-			Timeout: config.LynxRequestTimeout,
-		},
-	})
-
-	defer lynxClient.MQTTDisconnect()
-
-	if err := lynxClient.MQTTConnect(); err != nil {
-		return fmt.Errorf("connect to Lynx MQTT: %w", err)
+	httpClient := &http.Client{
+		Timeout: config.LynxRequestTimeout,
 	}
 
-	var (
-		mcpService = &service.Service{
+	var server httpserver.Server
+
+	if !cfg.HTTP.Stateless {
+		slog.Info("MCP sessions enabled; ChatGPT needs http.stateless: true")
+	}
+
+	if cfg.OAuth2.Enabled {
+		slog.Info("OAuth 2.0 enabled", "resource", cfg.OAuth2.Resource, "authorization_server", cfg.OAuth2.AuthorizationServer)
+
+		server = httpserver.NewOauth2Server(cfg, httpClient)
+	} else {
+		lynxClient := lynx.NewClient(&lynx.Options{
+			Authenticator: lynx.AuthAPIKey{Key: cfg.Lynx.APIKey},
+			APIBase:       cfg.Lynx.APIBase,
+			MqttOptions:   lynx.NewMqttOptions(mqttConfig(cfg.Lynx.MQTT), nil, nil),
+			HTTPClient:    httpClient,
+		})
+
+		defer lynxClient.MQTTDisconnect()
+
+		if err := lynxClient.MQTTConnect(); err != nil {
+			return fmt.Errorf("connect to Lynx MQTT: %w", err)
+		}
+
+		svc := &service.Service{
 			V3Client:    lynxClient.V3(),
 			V2Client:    lynxClient,
 			MQTTClient:  lynxClient,
 			Permissions: cfg.Permissions,
 		}
-		server = httpserver.Server{
-			Service: mcpService,
-		}
-	)
+
+		server = httpserver.NewPlainServer(svc, cfg.HTTP.Stateless)
+	}
 
 	serverErr := make(chan error, 1)
 	go func() {
@@ -83,4 +89,13 @@ func run(configPath string) error {
 	case <-ctx.Done():
 		return <-serverErr
 	}
+}
+
+func mqttConfig(cfg config.MQTTConfig) *viper.Viper {
+	v := viper.New()
+	v.Set("broker", cfg.Broker)
+	v.Set("client_id", cfg.ClientID)
+	v.Set("connection_log", true)
+
+	return v
 }

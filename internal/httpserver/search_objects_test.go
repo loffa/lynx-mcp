@@ -11,7 +11,7 @@ import (
 	"lynx-mcp/internal/domain"
 )
 
-func TestServer_NewSearchObjectsTool(t *testing.T) {
+func TestNewSearchObjectsTool(t *testing.T) {
 	t.Parallel()
 
 	output := &domain.SearchObjectsResult{
@@ -48,8 +48,8 @@ func TestServer_NewSearchObjectsTool(t *testing.T) {
 				assert.Equal(t, tt.wantOptions, options)
 				return tt.givenOutput, tt.givenErr
 			}}
-			s := &Server{Service: service}
-			tool, handler := s.newSearchObjectsTool()
+			s := &PlainServer{Service: service}
+			tool, handler := newSearchObjectsTool(s)
 
 			gotResult, gotOutput, err := handler(t.Context(), nil, tt.givenInput)
 			if tt.wantErr {
@@ -61,7 +61,7 @@ func TestServer_NewSearchObjectsTool(t *testing.T) {
 			assert.Equal(t, tt.wantOutput, gotOutput)
 			assert.Len(t, service.SearchObjectsCalls(), 1)
 			require.NotNil(t, tool)
-			assert.Equal(t, "iot.search_objects", tool.Name)
+			assert.Equal(t, "iot_search_objects", tool.Name)
 			require.NotNil(t, tool.Annotations)
 			assert.True(t, tool.Annotations.ReadOnlyHint)
 			assert.True(t, tool.Annotations.IdempotentHint)
