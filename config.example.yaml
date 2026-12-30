@@ -1,7 +1,7 @@
 # Copy this file to lynx-mcp.yaml and replace the API-key placeholder before
 # starting the server. Do not commit real credentials.
 permissions:
-  # MQTT always connects; this permission controls whether tools may publish.
+  # Allows the control tool to publish MQTT messages through the Lynx API.
   allow_control: false
 
 http:
@@ -18,10 +18,6 @@ http:
 lynx:
   api_base: "https://lynx.iotopen.se"
   api_key: "replace-with-your-lynx-api-key"
-  mqtt:
-    broker: "ssl://lynx.iotopen.se:8883"
-    # Use a different MQTT client ID for each running MCP server.
-    client_id: "lynx-mcp-unique-instance"
 
 # Optional: let each MCP client sign in with its own Lynx account instead of using
 # api_key. Requires an empty api_key and allow_control: false. See the README.

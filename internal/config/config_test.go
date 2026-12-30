@@ -23,7 +23,6 @@ func TestConfig_Validate(t *testing.T) {
 	lynx := LynxConfig{
 		APIBase: "https://lynx.example.com",
 		APIKey:  "test-key",
-		MQTT:    MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"},
 	}
 	oauth2 := OAuth2Config{
 		Enabled:             true,
@@ -115,10 +114,6 @@ func TestConfig_Validate(t *testing.T) {
 		},
 		"OAuth 2.0 with an empty scope": {
 			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase}, OAuth2: withScopes("device:read", "")},
-			wantErr:     true,
-		},
-		"invalid nested MQTT config": {
-			givenConfig: Config{HTTP: http, Lynx: LynxConfig{APIBase: lynx.APIBase, APIKey: lynx.APIKey}},
 			wantErr:     true,
 		},
 	}
@@ -297,43 +292,38 @@ func TestHTTPConfig_Validate(t *testing.T) {
 func TestLynxConfig_Validate(t *testing.T) {
 	t.Parallel()
 
-	mqtt := MQTTConfig{Broker: "tcp://localhost:1883", ClientID: "test-client"}
 	tests := map[string]struct {
 		givenConfig LynxConfig
 		wantErr     bool
 	}{
 		"HTTPS API": {
-			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key"},
 		},
 		"HTTP API with port and path": {
-			givenConfig: LynxConfig{APIBase: "http://localhost:8080/api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "http://localhost:8080/api", APIKey: "test-key"},
 		},
 		"missing API key": {
-			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com"},
 			wantErr:     true,
 		},
 		"empty API base": {
-			givenConfig: LynxConfig{APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIKey: "test-key"},
 			wantErr:     true,
 		},
 		"malformed API URL": {
-			givenConfig: LynxConfig{APIBase: "https://lynx.example.com/%zz", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https://lynx.example.com/%zz", APIKey: "test-key"},
 			wantErr:     true,
 		},
 		"relative API path": {
-			givenConfig: LynxConfig{APIBase: "/api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "/api", APIKey: "test-key"},
 			wantErr:     true,
 		},
 		"API URL without host": {
-			givenConfig: LynxConfig{APIBase: "https:///api", APIKey: "test-key", MQTT: mqtt},
+			givenConfig: LynxConfig{APIBase: "https:///api", APIKey: "test-key"},
 			wantErr:     true,
 		},
 		"unsupported API scheme": {
-			givenConfig: LynxConfig{APIBase: "ftp://lynx.example.com", APIKey: "test-key", MQTT: mqtt},
-			wantErr:     true,
-		},
-		"invalid MQTT config": {
-			givenConfig: LynxConfig{APIBase: "https://lynx.example.com", APIKey: "test-key"},
+			givenConfig: LynxConfig{APIBase: "ftp://lynx.example.com", APIKey: "test-key"},
 			wantErr:     true,
 		},
 	}
@@ -343,48 +333,6 @@ func TestLynxConfig_Validate(t *testing.T) {
 			t.Parallel()
 
 			err := tt.givenConfig.Validate()
-			if tt.wantErr {
-				require.Error(t, err)
-			} else {
-				require.NoError(t, err)
-			}
-		})
-	}
-}
-
-func TestMQTTConfig_Validate(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		givenBroker   string
-		givenClientID string
-		wantErr       bool
-	}{
-		"TCP broker":                {givenBroker: "tcp://localhost:1883", givenClientID: "test-client"},
-		"MQTT broker":               {givenBroker: "mqtt://localhost:1883", givenClientID: "test-client"},
-		"SSL broker":                {givenBroker: "ssl://localhost:8883", givenClientID: "test-client"},
-		"TLS broker":                {givenBroker: "tls://localhost:8883", givenClientID: "test-client"},
-		"MQTTS broker":              {givenBroker: "mqtts://localhost:8883", givenClientID: "test-client"},
-		"MQTT over SSL":             {givenBroker: "mqtt+ssl://localhost:8883", givenClientID: "test-client"},
-		"TCPS broker":               {givenBroker: "tcps://localhost:8883", givenClientID: "test-client"},
-		"WebSocket broker":          {givenBroker: "ws://localhost:8080/mqtt", givenClientID: "test-client"},
-		"secure WebSocket broker":   {givenBroker: "wss://localhost:8443/mqtt", givenClientID: "test-client"},
-		"empty broker":              {givenClientID: "test-client", wantErr: true},
-		"malformed broker":          {givenBroker: "tcp://localhost/%zz", givenClientID: "test-client", wantErr: true},
-		"relative broker path":      {givenBroker: "/mqtt", givenClientID: "test-client", wantErr: true},
-		"broker without host":       {givenBroker: "tcp:///mqtt", givenClientID: "test-client", wantErr: true},
-		"unsupported broker scheme": {givenBroker: "http://localhost:1883", givenClientID: "test-client", wantErr: true},
-		"empty client ID":           {givenBroker: "tcp://localhost:1883", wantErr: true},
-		"whitespace client ID":      {givenBroker: "tcp://localhost:1883", givenClientID: " \t\n", wantErr: true},
-		"client ID with null":       {givenBroker: "tcp://localhost:1883", givenClientID: "test\x00client", wantErr: true},
-	}
-
-	for name, tt := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			givenConfig := MQTTConfig{Broker: tt.givenBroker, ClientID: tt.givenClientID}
-			err := givenConfig.Validate()
 			if tt.wantErr {
 				require.Error(t, err)
 			} else {

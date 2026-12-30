@@ -68,15 +68,8 @@ type HTTPConfig struct {
 
 // LynxConfig configures authentication and connections to Lynx.
 type LynxConfig struct {
-	APIBase string     `mapstructure:"api_base"`
-	APIKey  string     `mapstructure:"api_key"`
-	MQTT    MQTTConfig `mapstructure:"mqtt"`
-}
-
-// MQTTConfig identifies the broker and this server's MQTT client.
-type MQTTConfig struct {
-	Broker   string `mapstructure:"broker"`
-	ClientID string `mapstructure:"client_id"`
+	APIBase string `mapstructure:"api_base"`
+	APIKey  string `mapstructure:"api_key"`
 }
 
 // Validate checks the HTTP, Lynx, and OAuth 2.0 configuration.
@@ -100,7 +93,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("lynx config invalid: api_key must be empty when oauth2 is enabled")
 		}
 
-		// Control publishes over MQTT, which still uses one shared connection.
+		// Control needs the mqtt:publish scope, which the server does not request.
 		if c.Permissions.AllowControl {
 			return fmt.Errorf("permissions.allow_control is not supported when oauth2 is enabled")
 		}
@@ -155,21 +148,13 @@ func validateScopes(scopes []string) error {
 	return nil
 }
 
-// Validate checks the API credentials, base URL, and MQTT configuration.
+// Validate checks the API credentials and base URL.
 func (c *LynxConfig) Validate() error {
 	if c.APIKey == "" {
 		return fmt.Errorf("api_key can not be empty")
 	}
 
-	if err := validateHTTPURL("api_base", c.APIBase); err != nil {
-		return err
-	}
-
-	if err := c.MQTT.Validate(); err != nil {
-		return fmt.Errorf("MQTT config invalid: %w", err)
-	}
-
-	return nil
+	return validateHTTPURL("api_base", c.APIBase)
 }
 
 func validateHTTPURL(name, value string) error {
@@ -184,26 +169,6 @@ func validateHTTPURL(name, value string) error {
 	default:
 		return fmt.Errorf("%s must use HTTP or HTTPS", name)
 	}
-}
-
-// Validate checks the broker URL scheme and MQTT client ID.
-func (c *MQTTConfig) Validate() error {
-	broker, err := url.ParseRequestURI(c.Broker)
-	if err != nil || broker.Host == "" {
-		return fmt.Errorf("broker must be an absolute MQTT broker URL")
-	}
-
-	switch broker.Scheme {
-	case "tcp", "mqtt", "ssl", "tls", "mqtts", "mqtt+ssl", "tcps", "ws", "wss":
-	default:
-		return fmt.Errorf("broker must use a supported MQTT or WebSocket scheme")
-	}
-
-	if strings.TrimSpace(c.ClientID) == "" || strings.ContainsRune(c.ClientID, '\x00') {
-		return fmt.Errorf("client_id must be nonempty and contain no null characters")
-	}
-
-	return nil
 }
 
 // Validate checks the listening address and timeout constraints.
@@ -270,6 +235,10 @@ func Load(filePath string) (*Config, error) {
 	}
 
 	slog.Info("Using config file", "file", v.ConfigFileUsed())
+
+	if v.IsSet("lynx.mqtt") {
+		slog.Warn("Ignoring lynx.mqtt: control publishes through the Lynx API; remove the setting")
+	}
 
 	cfg := Default()
 	if err := v.Unmarshal(cfg); err != nil {
